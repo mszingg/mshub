@@ -1,9 +1,4 @@
-nt.Gotham,
-        TextXAlignment = Enum.TextXAlignment.Left
-    }, button)
-
-    local switch = New("Frame", {
-        Size = UDim2.local Players = game:GetService("Players")
+local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
@@ -38,7 +33,7 @@ local callbacks = {
 }
 
 local lucide_ok, Lucide = pcall(function()
-    return require(game:GetObjects("rbxassetid://15279939717")[1])
+    return loadstring(game:HttpGet("https://github.com/latte-soft/lucide-roblox/releases/download/0.1.3/lucide-roblox.luau"))()
 end)
 
 local function apply_icon(image_label, icon_name, size, color)
@@ -94,17 +89,24 @@ local screen_gui = Instance.new("ScreenGui")
 screen_gui.Name = "FusionHub"
 screen_gui.ResetOnSpawn = false
 screen_gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+screen_gui.IgnoreGuiInset = true
 local parent_ok = pcall(function() screen_gui.Parent = game:GetService("CoreGui") end)
 if not parent_ok then screen_gui.Parent = local_player:WaitForChild("PlayerGui") end
 
 local main = Instance.new("Frame")
 main.Name = "Main"
-main.Size = UDim2.new(0, 760, 0, 440)
-main.Position = UDim2.new(0.5, -380, 0.5, -220)
+main.AnchorPoint = Vector2.new(0.5, 0.5)
+main.Size = UDim2.new(0.92, 0, 0.72, 0)
+main.Position = UDim2.new(0.5, 0, 0.5, 0)
 main.BackgroundColor3 = colors.bg_dark
 main.BorderSizePixel = 0
 main.ClipsDescendants = true
 main.Parent = screen_gui
+
+local main_constraint = Instance.new("UISizeConstraint")
+main_constraint.MinSize = Vector2.new(300, 220)
+main_constraint.MaxSize = Vector2.new(760, 440)
+main_constraint.Parent = main
 
 local main_corner = Instance.new("UICorner")
 main_corner.CornerRadius = UDim.new(0, 10)
@@ -169,10 +171,11 @@ sub_label.TextXAlignment = Enum.TextXAlignment.Left
 sub_label.Parent = title_bar
 
 local status_bar = Instance.new("Frame")
-status_bar.Size = UDim2.new(0, 300, 0, 28)
-status_bar.Position = UDim2.new(0.5, -150, 0, 14)
+status_bar.Size = UDim2.new(0, 220, 0, 28)
+status_bar.Position = UDim2.new(0.5, -110, 0, 14)
 status_bar.BackgroundColor3 = colors.bg_item
 status_bar.BorderSizePixel = 0
+status_bar.Visible = false
 status_bar.Parent = title_bar
 
 local status_corner = Instance.new("UICorner")
@@ -191,8 +194,8 @@ status_text.TextXAlignment = Enum.TextXAlignment.Left
 status_text.Parent = status_bar
 
 local close_btn = Instance.new("TextButton")
-close_btn.Size = UDim2.new(0, 28, 0, 28)
-close_btn.Position = UDim2.new(1, -40, 0.5, -14)
+close_btn.Size = UDim2.new(0, 32, 0, 32)
+close_btn.Position = UDim2.new(1, -44, 0.5, -16)
 close_btn.BackgroundColor3 = colors.bg_item
 close_btn.Text = "✕"
 close_btn.TextColor3 = colors.text
@@ -205,11 +208,11 @@ local close_corner = Instance.new("UICorner")
 close_corner.CornerRadius = UDim.new(0, 6)
 close_corner.Parent = close_btn
 
-if make_icon_label(close_btn, "x", 14, colors.text) then close_btn.Text = "" end
+if make_icon_label(close_btn, "x", 16, colors.text) then close_btn.Text = "" end
 
 local min_btn = Instance.new("TextButton")
-min_btn.Size = UDim2.new(0, 28, 0, 28)
-min_btn.Position = UDim2.new(1, -74, 0.5, -14)
+min_btn.Size = UDim2.new(0, 32, 0, 32)
+min_btn.Position = UDim2.new(1, -80, 0.5, -16)
 min_btn.BackgroundColor3 = colors.bg_item
 min_btn.Text = "—"
 min_btn.TextColor3 = colors.text
@@ -222,14 +225,16 @@ local min_corner = Instance.new("UICorner")
 min_corner.CornerRadius = UDim.new(0, 6)
 min_corner.Parent = min_btn
 
-if make_icon_label(min_btn, "minus", 14, colors.text) then min_btn.Text = "" end
+if make_icon_label(min_btn, "minus", 16, colors.text) then min_btn.Text = "" end
 
 make_draggable(main, title_bar)
 
+local full_size = UDim2.new(0.92, 0, 0.72, 0)
+local collapsed_size = UDim2.new(0.92, 0, 0, 56)
 local body_open = true
 local function set_body_visible(open)
     body_open = open
-    main.Size = open and UDim2.new(0, 760, 0, 440) or UDim2.new(0, 760, 0, 56)
+    main.Size = open and full_size or collapsed_size
 end
 min_btn.MouseButton1Click:Connect(function() set_body_visible(not body_open) end)
 close_btn.MouseButton1Click:Connect(function() screen_gui.Enabled = false end)
@@ -253,7 +258,7 @@ sidebar_pad.Parent = sidebar
 
 local content = Instance.new("Frame")
 content.Name = "Content"
-content.Size = UDim2.new(0, 420, 1, -56)
+content.Size = UDim2.new(1, -56, 1, -56)
 content.Position = UDim2.new(0, 56, 0, 56)
 content.BackgroundColor3 = colors.bg_dark
 content.BorderSizePixel = 0
@@ -268,56 +273,6 @@ content_pad.PaddingTop = UDim.new(0, 14)
 content_pad.PaddingLeft = UDim.new(0, 14)
 content_pad.PaddingRight = UDim.new(0, 14)
 content_pad.Parent = content
-
-local viewport_frame = Instance.new("Frame")
-viewport_frame.Size = UDim2.new(0, 284, 1, -56)
-viewport_frame.Position = UDim2.new(1, -284, 0, 56)
-viewport_frame.BackgroundColor3 = colors.bg_panel
-viewport_frame.BorderSizePixel = 0
-viewport_frame.Parent = main
-
-local viewport = Instance.new("ViewportFrame")
-viewport.Size = UDim2.new(1, -20, 1, -20)
-viewport.Position = UDim2.new(0, 10, 0, 10)
-viewport.BackgroundColor3 = colors.bg_dark
-viewport.BorderSizePixel = 0
-viewport.Parent = viewport_frame
-
-local vp_corner = Instance.new("UICorner")
-vp_corner.CornerRadius = UDim.new(0, 8)
-vp_corner.Parent = viewport
-
-local vp_camera = Instance.new("Camera")
-viewport.CurrentCamera = vp_camera
-vp_camera.Parent = viewport
-
-local preview_model
-local function refresh_preview_model()
-    if preview_model then preview_model:Destroy() end
-    local char = local_player.Character
-    if not char then return end
-    preview_model = char:Clone()
-    preview_model.Parent = viewport
-    for _, inst in ipairs(preview_model:GetDescendants()) do
-        if inst:IsA("Script") or inst:IsA("LocalScript") then inst:Destroy() end
-    end
-    local hum = preview_model:FindFirstChildOfClass("Humanoid")
-    if hum then hum:ChangeState(Enum.HumanoidStateType.Physics) end
-end
-refresh_preview_model()
-local_player.CharacterAdded:Connect(function() task.wait(1) refresh_preview_model() end)
-
-local orbit_angle = 0
-RunService.RenderStepped:Connect(function(dt)
-    if not preview_model or not preview_model.Parent then return end
-    local root = preview_model:FindFirstChild("HumanoidRootPart") or preview_model:FindFirstChild("Torso")
-    if not root then return end
-    orbit_angle += dt * 0.4
-    local radius, height = 7, 2
-    local target = root.Position + Vector3.new(0, 1, 0)
-    local cam_pos = target + Vector3.new(math.cos(orbit_angle) * radius, height, math.sin(orbit_angle) * radius)
-    vp_camera.CFrame = CFrame.new(cam_pos, target)
-end)
 
 local tabs = {}
 local tab_order = { "scripts", "movimento", "config", "ajustes", "loja" }
@@ -533,6 +488,34 @@ make_slider(tabs.movimento.content, "Reach Multiplier", "reach_mult", 1.0, 3.0, 
 
 set_active_tab("scripts")
 
+local toggle_gui = Instance.new("ScreenGui")
+toggle_gui.Name = "FusionHubToggle"
+toggle_gui.ResetOnSpawn = false
+toggle_gui.IgnoreGuiInset = true
+toggle_gui.Parent = screen_gui.Parent
+
+local toggle_btn = Instance.new("TextButton")
+toggle_btn.Size = UDim2.new(0, 48, 0, 48)
+toggle_btn.Position = UDim2.new(0, 14, 0.5, -24)
+toggle_btn.BackgroundColor3 = colors.bg_panel
+toggle_btn.AutoButtonColor = false
+toggle_btn.Text = ""
+toggle_btn.Parent = toggle_gui
+
+local toggle_corner = Instance.new("UICorner")
+toggle_corner.CornerRadius = UDim.new(1, 0)
+toggle_corner.Parent = toggle_btn
+
+local toggle_stroke = Instance.new("UIStroke")
+toggle_stroke.Color = colors.accent
+toggle_stroke.Thickness = 1.2
+toggle_stroke.Transparency = 0.4
+toggle_stroke.Parent = toggle_btn
+
+make_icon_label(toggle_btn, "volleyball", 24, colors.accent_hi)
+make_draggable(toggle_btn, toggle_btn)
+toggle_btn.MouseButton1Click:Connect(function() screen_gui.Enabled = not screen_gui.Enabled end)
+
 UserInputService.InputBegan:Connect(function(input, gpe)
     if gpe then return end
     if input.KeyCode == Enum.KeyCode.RightShift then
@@ -540,225 +523,4 @@ UserInputService.InputBegan:Connect(function(input, gpe)
     end
 end)
 
-return state, callbacks(35, 19),
-        Position = UDim2.new(1, -47, 0.5, -9),
-        BackgroundColor3 = C.muted
-    }, button)
-
-    Corner(switch, 20)
-
-    local dot = New("Frame", {
-        Size = UDim2.fromOffset(13, 13),
-        Position = UDim2.fromOffset(3, 3),
-        BackgroundColor3 = C.white
-    }, switch)
-
-    Corner(dot, 20)
-
-    local function Refresh()
-        local enabled = State.settings[id]
-        Animate(switch, {
-            BackgroundColor3 = enabled and C.purple or C.muted
-        })
-        Animate(dot, {
-            Position = enabled
-                and UDim2.fromOffset(19, 3)
-                or UDim2.fromOffset(3, 3)
-        })
-    end
-
-    button.MouseButton1Click:Connect(function()
-        State.settings[id] = not State.settings[id]
-        Refresh()
-        if callback then callback(State.settings[id]) end
-    end)
-
-    Refresh()
-    return button
-end
-
-local function TextInput(page, placeholder)
-    local box = New("TextBox", {
-        Size = UDim2.new(1, -8, 0, 42),
-        BackgroundColor3 = C.card,
-        PlaceholderText = placeholder,
-        PlaceholderColor3 = C.muted,
-        Text = "",
-        TextColor3 = C.white,
-        TextSize = 12,
-        Font = Enum.Font.Gotham,
-        ClearTextOnFocus = false
-    }, page)
-
-    Corner(box, 9)
-    return box
-end
-
--- ESP
-local ESP = PageData.ESP
-Section(ESP, "VISUAL SETTINGS")
-Info(ESP, "Painel reservado para indicadores visuais locais.")
-Toggle(ESP, "player_info", "Player information")
-Toggle(ESP, "ball_info", "Ball indicator")
-
--- AIM
-local AIM = PageData.AIM
-Section(AIM, "AIM SETTINGS")
-Info(AIM, "Configurações de interface e indicadores.")
-Toggle(AIM, "aim_indicator", "Aim indicator")
-Toggle(AIM, "ball_tracking", "Ball tracking display")
-
--- MISC
-local MISC = PageData.MISC
-Section(MISC, "CODE MANAGER")
-Info(MISC, "Adicione códigos públicos manualmente para organizar sua lista.")
-
-local CodeInput = TextInput(MISC, "Digite um código...")
-local CodeStatus = Info(MISC, "Nenhum código adicionado.")
-
-Action(MISC, "＋  ADICIONAR CÓDIGO", function()
-    local code = CodeInput.Text:gsub("%s+", "")
-    if code == "" then
-        CodeStatus.Text = "  Digite um código primeiro."
-        return
-    end
-
-    table.insert(State.codes, code)
-    CodeStatus.Text = "  Código adicionado: " .. code
-    CodeInput.Text = ""
-end)
-
-Action(MISC, "COPIAR ÚLTIMO CÓDIGO", function()
-    local code = State.codes[#State.codes]
-    if not code then
-        CodeStatus.Text = "  Sua lista está vazia."
-        return
-    end
-
-    local ok = pcall(function()
-        setclipboard(code)
-    end)
-
-    CodeStatus.Text = ok and "  Código copiado!" or
-        "  Clipboard indisponível neste executor."
-end)
-
-Section(MISC, "ROLLBACK")
-Action(MISC, "SALVAR CONFIGURAÇÃO", function()
-    local snapshot = {}
-    for k,v in pairs(State.settings) do
-        snapshot[k] = v
-    end
-    table.insert(State.history, snapshot)
-    CodeStatus.Text = "  Configuração salva na sessão."
-end)
-
-Action(MISC, "RESTAURAR CONFIGURAÇÃO", function()
-    local snapshot = State.history[#State.history]
-    if not snapshot then
-        CodeStatus.Text = "  Nenhum backup encontrado."
-        return
-    end
-
-    for k,v in pairs(snapshot) do
-        State.settings[k] = v
-    end
-
-    CodeStatus.Text = "  Configuração restaurada."
-    OpenTab("CONFIG")
-end)
-
-Section(MISC, "RUNTIME")
-Toggle(MISC, "error_monitor", "Error monitoring")
-Toggle(MISC, "animations", "UI animations", function(value)
-    State.animations = value
-end)
-
--- FARM
-local FARM = PageData.FARM
-Section(FARM, "SESSION TRACKER")
-
-local FarmStatus = Info(FARM, "  Status: parado | Tempo: 0s")
-
-local FarmStart = Action(FARM, "INICIAR CONTADOR", function()
-    State.farmRunning = true
-end)
-
-Action(FARM, "PARAR CONTADOR", function()
-    State.farmRunning = false
-end)
-
-Action(FARM, "ZERAR CONTADOR", function()
-    State.farmRunning = false
-    State.farmTime = 0
-    FarmStatus.Text = "  Status: parado | Tempo: 0s"
-end)
-
-task.spawn(function()
-    while Screen.Parent do
-        task.wait(1)
-        if State.farmRunning then
-            State.farmTime += 1
-            FarmStatus.Text = "  Status: ativo | Tempo: " ..
-                tostring(State.farmTime) .. "s"
-        end
-    end
-end)
-
-Info(FARM, "O contador registra o tempo da sessão. Não automatiza partidas.")
-
--- SPINS
-local SPINS = PageData.SPINS
-Section(SPINS, "SPIN TRACKER")
-
-local SpinStatus = Info(SPINS, "  Giros registrados: 0")
-
-Action(SPINS, "+ REGISTRAR GIRO", function()
-    State.spins += 1
-    SpinStatus.Text = "  Giros registrados: " .. State.spins
-end)
-
-Action(SPINS, "DESFAZER ÚLTIMO REGISTRO", function()
-    State.spins = math.max(0, State.spins - 1)
-    SpinStatus.Text = "  Giros registrados: " .. State.spins
-end)
-
-Action(SPINS, "ZERAR HISTÓRICO", function()
-    State.spins = 0
-    SpinStatus.Text = "  Giros registrados: 0"
-end)
-
-Info(SPINS, "Registro manual. Não executa giros ou altera dados do jogo.")
-
--- CONFIG
-local CONFIG = PageData.CONFIG
-Section(CONFIG, "INTERFACE")
-
-Toggle(CONFIG, "purple_theme", "Purple theme")
-Toggle(CONFIG, "animations", "Animations", function(value)
-    State.animations = value
-end)
-
-Action(CONFIG, "REINICIAR INTERFACE", function()
-    Main.Visible = false
-    OpenTab("ESP")
-    Main.Visible = true
-end)
-
-Action(CONFIG, "FECHAR MS SCRIPTS", function()
-    rotating = false
-    _G.__MS_SCRIPTS_RUNNING = false
-    Screen:Destroy()
-end)
-
--- Error monitoring
-local errors = 0
-
-if State.settings.error_monitor then
-    warn("[MS] Error monitor enabled.")
-end
-
--- Initial page
-OpenTab("ESP")
-
-print("[MS SCRIPTS] V2.0 loaded.")
+return state, callbacks
