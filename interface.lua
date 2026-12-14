@@ -2,43 +2,27 @@
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
-
 local local_player = Players.LocalPlayer
 
 local C = {
-    bg      = Color3.fromRGB(11, 8, 16),
-    panel   = Color3.fromRGB(18, 12, 26),
-    item    = Color3.fromRGB(26, 18, 38),
-    item2   = Color3.fromRGB(34, 24, 50),
-    accent  = Color3.fromRGB(150, 60, 225),
+    bg = Color3.fromRGB(11, 8, 16),
+    panel = Color3.fromRGB(18, 12, 26),
+    item = Color3.fromRGB(26, 18, 38),
+    item2 = Color3.fromRGB(34, 24, 50),
+    accent = Color3.fromRGB(150, 60, 225),
     accent2 = Color3.fromRGB(190, 110, 255),
-    text    = Color3.fromRGB(232, 226, 238),
-    dim     = Color3.fromRGB(160, 148, 180),
-    danger  = Color3.fromRGB(235, 75, 95),
-    ok      = Color3.fromRGB(95, 220, 145),
+    text = Color3.fromRGB(232, 226, 238),
+    dim = Color3.fromRGB(160, 148, 180),
+    danger = Color3.fromRGB(235, 75, 95),
 }
 
 local state = {
-    hitbox_enabled = false,
-    hitbox_size = 6,
-    auto_serve = false,
-    auto_spike = false,
-    auto_dive = false,
-    hit_range = 12,
-    auto_spin = false,
-    spin_pool = "Lucky Style",
-    spin_target = "Kumo",
-    auto_rollback = false,
-    rollback_at = 0,
-    spin_delay = 0.8,
-    max_spins = 0,
-    esp_players = false,
-    esp_ball = false,
-    esp_crates = false,
-    esp_distance = true,
-    auto_redeem = false,
-    anti_afk = false,
-    auto_rejoin = false,
+    hitbox_enabled = false, hitbox_size = 6,
+    auto_serve = false, auto_spike = false, auto_dive = false, hit_range = 12,
+    auto_spin = false, spin_pool = "Lucky Style", spin_target = "Kumo",
+    auto_rollback = false, rollback_at = 0, spin_delay = 0.8, max_spins = 0,
+    esp_players = false, esp_ball = false, esp_crates = false, esp_distance = true,
+    auto_redeem = false, anti_afk = false, auto_rejoin = false,
 }
 
 local callbacks = {}
@@ -47,7 +31,7 @@ callbacks.rollback_now = function() end
 callbacks.rejoin_now = function() end
 
 local lucide_ok, Lucide = pcall(function()
-    return loadstring(game:HttpGet("https://github.com/latte-soft/lucide-roblox/releases/download/0.1.3/lucide-roblox.luau"))()
+    return loadstring(game:HttpGet("https://github.com/latte-soft/lucide-roblox/releases/download/0.1.3/lucide-roblox.luau", true))()
 end)
 
 local function apply_icon(img, icon_name, size, color)
@@ -58,21 +42,6 @@ local function apply_icon(img, icon_name, size, color)
     img.ImageRectOffset = asset.ImageRectOffset
     img.ImageRectSize = asset.ImageRectSize
     if color then img.ImageColor3 = color end
-    return true
-end
-
-local function make_icon_label(parent, icon_name, size, color)
-    local img = Instance.new("ImageLabel")
-    img.Size = UDim2.new(0, size, 0, size)
-    img.BackgroundTransparency = 1
-    img.AnchorPoint = Vector2.new(0.5, 0.5)
-    img.Position = UDim2.new(0.5, 0, 0.5, 0)
-    img.ImageColor3 = color or C.text
-    img.Parent = parent
-    if not apply_icon(img, icon_name, size, color) then
-        img:Destroy()
-        return false
-    end
     return true
 end
 
@@ -125,11 +94,6 @@ main.BackgroundColor3 = C.bg
 main.BorderSizePixel = 0
 main.ClipsDescendants = true
 main.Parent = screen_gui
-
-local main_constraint = Instance.new("UISizeConstraint")
-main_constraint.MinSize = Vector2.new(340, 280)
-main_constraint.MaxSize = Vector2.new(960, 560)
-main_constraint.Parent = main
 corner(main, 10)
 
 local main_stroke = Instance.new("UIStroke")
@@ -145,96 +109,52 @@ title_bar.BorderSizePixel = 0
 title_bar.Parent = main
 corner(title_bar, 10)
 
-local title_fix = Instance.new("Frame")
-title_fix.Size = UDim2.new(1, 0, 0, 10)
-title_fix.Position = UDim2.new(0, 0, 1, -10)
-title_fix.BackgroundColor3 = C.panel
-title_fix.BorderSizePixel = 0
-title_fix.Parent = title_bar
-
-local logo = Instance.new("Frame")
-logo.Size = UDim2.new(0, 36, 0, 36)
-logo.Position = UDim2.new(0, 12, 0.5, -18)
-logo.BackgroundColor3 = C.accent
-logo.Parent = title_bar
-corner(logo, 8)
-if not make_icon_label(logo, "volleyball", 22, C.text) then
-    local t = Instance.new("TextLabel")
-    t.Size = UDim2.new(1, 0, 1, 0)
-    t.BackgroundTransparency = 1
-    t.Text = "V"
-    t.TextColor3 = C.text
-    t.Font = Enum.Font.GothamBold
-    t.TextSize = 18
-    t.Parent = logo
-end
-
 local title_label = Instance.new("TextLabel")
-title_label.Size = UDim2.new(0, 220, 0, 20)
-title_label.Position = UDim2.new(0, 58, 0, 10)
+title_label.Size = UDim2.new(0, 220, 0, 22)
+title_label.Position = UDim2.new(0, 14, 0, 10)
 title_label.BackgroundTransparency = 1
 title_label.Text = "FUSION HUB"
 title_label.TextColor3 = C.text
 title_label.Font = Enum.Font.GothamBold
-title_label.TextSize = 17
+title_label.TextSize = 16
 title_label.TextXAlignment = Enum.TextXAlignment.Left
 title_label.Parent = title_bar
 
-local sub_label = Instance.new("TextLabel")
-sub_label.Size = UDim2.new(0, 220, 0, 16)
-sub_label.Position = UDim2.new(0, 58, 0, 30)
-sub_label.BackgroundTransparency = 1
-sub_label.Text = "Volleyball Legends"
-sub_label.TextColor3 = C.dim
-sub_label.Font = Enum.Font.Gotham
-sub_label.TextSize = 12
-sub_label.TextXAlignment = Enum.TextXAlignment.Left
-sub_label.Parent = title_bar
-
-local status_bar = Instance.new("Frame")
-status_bar.Size = UDim2.new(0, 260, 0, 28)
-status_bar.Position = UDim2.new(0.5, -130, 0, 14)
-status_bar.BackgroundColor3 = C.item
-status_bar.BorderSizePixel = 0
-status_bar.Parent = title_bar
-corner(status_bar, 6)
-
 local status_text = Instance.new("TextLabel")
-status_text.Size = UDim2.new(1, -16, 1, 0)
-status_text.Position = UDim2.new(0, 8, 0, 0)
+status_text.Size = UDim2.new(1, -100, 0, 16)
+status_text.Position = UDim2.new(0, 14, 0, 32)
 status_text.BackgroundTransparency = 1
 status_text.Text = "status: ocioso"
 status_text.TextColor3 = C.dim
 status_text.Font = Enum.Font.Code
 status_text.TextSize = 12
 status_text.TextXAlignment = Enum.TextXAlignment.Left
-status_text.Parent = status_bar
+status_text.Parent = title_bar
 
 local close_btn = Instance.new("TextButton")
 close_btn.Size = UDim2.new(0, 32, 0, 32)
 close_btn.Position = UDim2.new(1, -44, 0.5, -16)
 close_btn.BackgroundColor3 = C.item
-close_btn.Text = "✕"
+close_btn.Text = "X"
 close_btn.TextColor3 = C.text
 close_btn.Font = Enum.Font.GothamBold
 close_btn.TextSize = 14
 close_btn.AutoButtonColor = false
 close_btn.Parent = title_bar
 corner(close_btn, 6)
-if make_icon_label(close_btn, "x", 16, C.text) then close_btn.Text = "" end
+close_btn.MouseButton1Click:Connect(function() screen_gui.Enabled = false end)
 
 local min_btn = Instance.new("TextButton")
 min_btn.Size = UDim2.new(0, 32, 0, 32)
 min_btn.Position = UDim2.new(1, -80, 0.5, -16)
 min_btn.BackgroundColor3 = C.item
-min_btn.Text = "—"
+min_btn.Text = "-"
 min_btn.TextColor3 = C.text
 min_btn.Font = Enum.Font.GothamBold
 min_btn.TextSize = 14
 min_btn.AutoButtonColor = false
 min_btn.Parent = title_bar
 corner(min_btn, 6)
-if make_icon_label(min_btn, "minus", 16, C.text) then min_btn.Text = "" end
 
 make_draggable(main, title_bar)
 
@@ -245,7 +165,6 @@ min_btn.MouseButton1Click:Connect(function()
     body_open = not body_open
     main.Size = body_open and full_size or collapsed_size
 end)
-close_btn.MouseButton1Click:Connect(function() screen_gui.Enabled = false end)
 
 local sidebar = Instance.new("Frame")
 sidebar.Size = UDim2.new(0, 66, 1, -56)
@@ -273,12 +192,10 @@ content.Parent = main
 local tabs = {}
 local tab_order = { "combat", "spin", "esp", "misc" }
 local tab_icon = { combat = "swords", spin = "dices", esp = "eye", misc = "wrench" }
-local tab_emoji = { combat = "⚔", spin = "🎲", esp = "👁", misc = "🔧" }
+local tab_emoji = { combat = "C", spin = "S", esp = "E", misc = "M" }
 local tab_name = { combat = "Combat", spin = "Spin", esp = "ESP", misc = "Misc" }
 
-local active_tab = "combat"
 local function set_active_tab(key)
-    active_tab = key
     for k, t in pairs(tabs) do
         t.content.Visible = (k == key)
         t.button.BackgroundColor3 = (k == key) and C.accent or C.item
@@ -306,7 +223,12 @@ for i, key in ipairs(tab_order) do
     icon_img.BackgroundTransparency = 1
     icon_img.ImageColor3 = C.dim
     icon_img.Parent = btn
-    if apply_icon(icon_img, tab_icon[key], 22) then btn.Text = "" else icon_img:Destroy() icon_img = nil end
+    if apply_icon(icon_img, tab_icon[key], 22) then
+        btn.Text = ""
+    else
+        icon_img:Destroy()
+        icon_img = nil
+    end
 
     local tab_content = Instance.new("ScrollingFrame")
     tab_content.Size = UDim2.new(1, 0, 1, 0)
@@ -405,10 +327,8 @@ local function make_toggle(parent, label_text, key, order)
 
     switch.MouseButton1Click:Connect(function()
         state[key] = not state[key]
-        local on = state[key]
-        TweenService:Create(switch, TweenInfo.new(0.15), { BackgroundColor3 = on and C.accent or Color3.fromRGB(60, 50, 70) }):Play()
-        TweenService:Create(knob, TweenInfo.new(0.15), { Position = on and UDim2.new(0, 20, 0.5, -7) or UDim2.new(0, 2, 0.5, -7) }):Play()
-        callbacks[key](on)
+        sync()
+        callbacks[key](state[key])
     end)
 
     row.set_external = function(on)
@@ -488,11 +408,6 @@ local function make_slider(parent, label_text, key, min_v, max_v, order, integer
     return row
 end
 
-local open_popup = nil
-local function close_popup()
-    if open_popup then open_popup:Destroy() open_popup = nil end
-end
-
 local function make_dropdown(parent, label_text, key, options, order)
     local row = Instance.new("Frame")
     row.Name = key
@@ -504,7 +419,7 @@ local function make_dropdown(parent, label_text, key, options, order)
     corner(row, 6)
 
     local label = Instance.new("TextLabel")
-    label.Size = UDim2.new(0, 120, 1, 0)
+    label.Size = UDim2.new(0, 110, 1, 0)
     label.Position = UDim2.new(0, 10, 0, 0)
     label.BackgroundTransparency = 1
     label.Text = label_text
@@ -515,8 +430,8 @@ local function make_dropdown(parent, label_text, key, options, order)
     label.Parent = row
 
     local value = Instance.new("TextButton")
-    value.Size = UDim2.new(1, -140, 1, -6)
-    value.Position = UDim2.new(0, 130, 0, 3)
+    value.Size = UDim2.new(1, -120, 1, -6)
+    value.Position = UDim2.new(0, 120, 0, 3)
     value.BackgroundColor3 = C.item2
     value.Text = tostring(state[key])
     value.TextColor3 = C.text
@@ -526,73 +441,137 @@ local function make_dropdown(parent, label_text, key, options, order)
     value.Parent = row
     corner(value, 5)
 
-    local arrow = Instance.new("TextLabel")
-    arrow.Size = UDim2.new(0, 20, 1, 0)
-    arrow.Position = UDim2.new(1, -22, 0, 0)
-    arrow.BackgroundTransparency = 1
-    arrow.Text = "▾"
-    arrow.TextColor3 = C.dim
-    arrow.TextSize = 12
-    arrow.Parent = row
-
+    local list_frame = nil
     local current_options = options
 
-    local function build_popup()
-        close_popup()
-        local popup = Instance.new("Frame")
-        popup.Size = UDim2.new(0, 220, 0, math.min(#current_options * 26 + 10, 210))
-        local pos = value.AbsolutePosition
-        popup.Position = UDim2.new(0, pos.X, 0, pos.Y + 36)
-        popup.BackgroundColor3 = C.panel
-        popup.BorderSizePixel = 0
-        popup.ZIndex = 50
-        popup.Parent = screen_gui
-        corner(popup, 8)
+    local function close_list()
+        if list_frame then list_frame:Destroy() list_frame = nil end
+    end
 
-        local stroke = Instance.new("UIStroke")
-        stroke.Color = C.accent
-        stroke.Thickness = 1
-        stroke.Transparency = 0.4
-        stroke.Parent = popup
-
-        local bg_close = Instance.new("TextButton")
-        bg_close.Size = UDim2.new(0, 0, 0, 0)
-        bg_close.BackgroundTransparency = 1
-        bg_close.Text = ""
-        bg_close.ZIndex = 49
-        bg_close.Parent = screen_gui
-        bg_close.MouseButton1Click:Connect(close_popup)
-
-        local scroll = Instance.new("ScrollingFrame")
-        scroll.Size = UDim2.new(1, -8, 1, -8)
-        scroll.Position = UDim2.new(0, 4, 0, 4)
-        scroll.BackgroundTransparency = 1
-        scroll.ScrollBarThickness = 3
-        scroll.ScrollBarImageColor3 = C.accent
-        scroll.CanvasSize = UDim2.new(0, 0, 0, 0)
-        scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
-        scroll.ZIndex = 51
-        scroll.Parent = popup
-
-        local list = Instance.new("UIListLayout")
-        list.Padding = UDim.new(0, 2)
-        list.Parent = scroll
+    local function open_list()
+        if list_frame then return end
+        local h = math.min(#current_options * 24 + 8, 180)
+        list_frame = Instance.new("ScrollingFrame")
+        list_frame.Size = UDim2.new(1, 0, 0, h)
+        list_frame.Position = UDim2.new(0, 0, 0, 34)
+        list_frame.BackgroundColor3 = C.item2
+        list_frame.BorderSizePixel = 0
+        list_frame.ScrollBarThickness = 3
+        list_frame.ScrollBarImageColor3 = C.accent
+        list_frame.CanvasSize = UDim2.new(0, 0, 0, #current_options * 24)
+        list_frame.Parent = row
+        corner(list_frame, 6)
 
         for i, opt in ipairs(current_options) do
             local item = Instance.new("TextButton")
-            item.Size = UDim2.new(1, -6, 0, 24)
-            item.BackgroundColor3 = (opt == state[key]) and C.accent or C.item2
+            item.Size = UDim2.new(1, -6, 0, 22)
+            item.Position = UDim2.new(0, 3, 0, 4 + (i - 1) * 24)
+            item.BackgroundColor3 = (opt == state[key]) and C.accent or C.panel
             item.Text = opt
             item.TextColor3 = C.text
             item.Font = Enum.Font.Gotham
             item.TextSize = 12
             item.AutoButtonColor = false
-            item.LayoutOrder = i
-            item.ZIndex = 52
-            item.Parent = scroll
+            item.Parent = list_frame
             corner(item, 4)
             item.MouseButton1Click:Connect(function()
                 state[key] = opt
                 value.Text = opt
-                close_popup()
-                    
+                callbacks[key](opt)
+                close_list()
+            end)
+        end
+    end
+
+    value.MouseButton1Click:Connect(function()
+        if list_frame then close_list() else open_list() end
+    end)
+
+    row.set_options = function(opts, default)
+        current_options = opts
+        if default then
+            state[key] = default
+            value.Text = default
+        end
+    end
+
+    return row
+end
+
+local function make_button(parent, text, order, fn, color)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(1, 0, 0, 34)
+    btn.BackgroundColor3 = color or C.item2
+    btn.Text = text
+    btn.TextColor3 = C.text
+    btn.Font = Enum.Font.GothamBold
+    btn.TextSize = 13
+    btn.AutoButtonColor = false
+    btn.LayoutOrder = order
+    btn.Parent = parent
+    corner(btn, 6)
+
+    btn.MouseButton1Click:Connect(function()
+        local ok, err = pcall(fn)
+        if not ok then warn("[Fusion] botão " .. text .. ": " .. tostring(err)) end
+    end)
+    return btn
+end
+
+-- Combat
+make_section(tabs.combat.content, "HITBOX", 1)
+make_toggle(tabs.combat.content, "Hitbox Expandida", "hitbox_enabled", 2)
+make_slider(tabs.combat.content, "Tamanho Hitbox", "hitbox_size", 5, 20, 3, true)
+make_section(tabs.combat.content, "AÇÕES AUTOMÁTICAS", 4)
+make_toggle(tabs.combat.content, "Auto Serve", "auto_serve", 5)
+make_toggle(tabs.combat.content, "Auto Spike", "auto_spike", 6)
+make_toggle(tabs.combat.content, "Auto Dive", "auto_dive", 7)
+make_slider(tabs.combat.content, "Alcance de Detecção", "hit_range", 4, 30, 8, true)
+
+-- Spin
+make_section(tabs.spin.content, "ROLETA", 1)
+make_dropdown(tabs.spin.content, "Pool", "spin_pool", { "Lucky Style", "Lucky Ability", "Normal Style", "Normal Ability" }, 2)
+make_dropdown(tabs.spin.content, "Personagem Alvo", "spin_target", { "Kumo" }, 3)
+
+local STYLES = {
+    "Kishoti","Sagumi","Yachikusai","Hinto","Hakochi","Tonkura",
+    "Ninyoku","Tsuchiro","Oyatsu","Imaezi",
+    "Yokai","Kyoshin","Sazuroku","Kozei","Yomosuke","Uchikai","Azmei",
+    "Kyamo","Okazu","Bakuri","Hirakumi",
+    "Kumo","Shiro","Kisuki","Timeskip Kyamo","Kazana","Feiko","Jinko","Taichou","The Twins",
+    "Timeskip Okazu","Yogan","Kijo","Timeskip Hinto","Ibara","Roketto","Mikage","Riku","Sanju","Hidari",
+    "Akari","Hakka","Ronin","Mamori","Encho",
+}
+local ABILITIES = {
+    "Rolling Thunder","Super Sprint","Team Spirit",
+    "Boom Jump","Moonball",
+    "Steel Block","Zero Gravity Set",
+    "Curve Spike","Divine Strength","Redirection Jump",
+    "Extra Touch","Magnetic Pull","Shield Breaker","Lead Feet",
+}
+
+local target_row = tabs.spin.content:FindFirstChild("spin_target")
+local function refresh_targets()
+    local pool = state.spin_pool
+    local list = (pool:find("Ability") and ABILITIES) or STYLES
+    if target_row and target_row.set_options then
+        local keep = state.spin_target
+        local valid = false
+        for _, v in ipairs(list) do
+            if v == keep then valid = true break end
+        end
+        target_row.set_options(list, valid and keep or list[1])
+    end
+end
+callbacks.spin_pool = refresh_targets
+refresh_targets()
+
+make_section(tabs.spin.content, "AUTOMAÇÃO", 4)
+make_toggle(tabs.spin.content, "Auto Spin", "auto_spin", 5)
+make_slider(tabs.spin.content, "Delay entre Spins", "spin_delay", 0.2, 3.0, 6)
+make_slider(tabs.spin.content, "Limite de Spins", "max_spins", 0, 1000, 7, true)
+
+make_section(tabs.spin.content, "ROLLBACK", 8)
+make_toggle(tabs.spin.content, "Auto Rollback", "auto_rollback", 9)
+make_slider(tabs.spin.content, "Rollback quando restar", "rollback_at", 0, 5, 10, true)
+make_button(tabs.spin.content, "Rollback Agora", 11, function() callbacks.rollback_now() end, C.dang                    
