@@ -119,7 +119,7 @@ if not parent_ok then screen_gui.Parent = local_player:WaitForChild("PlayerGui")
 local main = Instance.new("Frame")
 main.Name = "Main"
 main.AnchorPoint = Vector2.new(0.5, 0.5)
-main.Size = UDim2.new(0.92, 0, 0.72, 0)
+main.Size = UDim2.new(0.94, 0, 0.82, 0)
 main.Position = UDim2.new(0.5, 0, 0.5, 0)
 main.BackgroundColor3 = colors.bg_dark
 main.BorderSizePixel = 0
@@ -127,8 +127,8 @@ main.ClipsDescendants = true
 main.Parent = screen_gui
 
 local main_constraint = Instance.new("UISizeConstraint")
-main_constraint.MinSize = Vector2.new(300, 220)
-main_constraint.MaxSize = Vector2.new(760, 440)
+main_constraint.MinSize = Vector2.new(340, 260)
+main_constraint.MaxSize = Vector2.new(920, 520)
 main_constraint.Parent = main
 
 local main_corner = Instance.new("UICorner")
@@ -198,7 +198,7 @@ status_bar.Size = UDim2.new(0, 220, 0, 28)
 status_bar.Position = UDim2.new(0.5, -110, 0, 14)
 status_bar.BackgroundColor3 = colors.bg_item
 status_bar.BorderSizePixel = 0
-status_bar.Visible = false
+status_bar.Visible = true
 status_bar.Parent = title_bar
 
 local status_corner = Instance.new("UICorner")
@@ -252,8 +252,8 @@ if make_icon_label(min_btn, "minus", 16, colors.text) then min_btn.Text = "" end
 
 make_draggable(main, title_bar)
 
-local full_size = UDim2.new(0.92, 0, 0.72, 0)
-local collapsed_size = UDim2.new(0.92, 0, 0, 56)
+local full_size = UDim2.new(0.94, 0, 0.82, 0)
+local collapsed_size = UDim2.new(0.94, 0, 0, 56)
 local body_open = true
 local function set_body_visible(open)
     body_open = open
@@ -264,7 +264,7 @@ close_btn.MouseButton1Click:Connect(function() screen_gui.Enabled = false end)
 
 local sidebar = Instance.new("Frame")
 sidebar.Name = "Sidebar"
-sidebar.Size = UDim2.new(0, 56, 1, -56)
+sidebar.Size = UDim2.new(0, 64, 1, -56)
 sidebar.Position = UDim2.new(0, 0, 0, 56)
 sidebar.BackgroundColor3 = colors.bg_panel
 sidebar.BorderSizePixel = 0
@@ -281,8 +281,8 @@ sidebar_pad.Parent = sidebar
 
 local content = Instance.new("Frame")
 content.Name = "Content"
-content.Size = UDim2.new(1, -56, 1, -56)
-content.Position = UDim2.new(0, 56, 0, 56)
+content.Size = UDim2.new(1, -64, 1, -56)
+content.Position = UDim2.new(0, 64, 0, 56)
 content.BackgroundColor3 = colors.bg_dark
 content.BorderSizePixel = 0
 content.Parent = main
@@ -298,10 +298,10 @@ content_pad.PaddingRight = UDim.new(0, 14)
 content_pad.Parent = content
 
 local tabs = {}
-local tab_order = { "scripts", "movimento", "config", "ajustes", "loja", "misc", "spins", "combat", "esp" }
-local tab_icons = { scripts = "📜", movimento = "🖱", config = "⚙", ajustes = "🛠", loja = "🛒", misc = "✨", spins = "🔄", combat = "⚔", esp = "👁" }
-local tab_lucide = { scripts = "scroll-text", movimento = "mouse-pointer-2", config = "settings", ajustes = "wrench", loja = "shopping-cart", misc = "sparkles", spins = "rotate-cw", combat = "swords", esp = "eye" }
-local tab_names = { scripts = "Scripts", movimento = "Movimento", config = "Configurações", ajustes = "Ajustes", loja = "Loja", misc = "Misc", spins = "Spins", combat = "Combat", esp = "ESP" }
+local tab_order = { "scripts", "movimento", "misc", "spins", "combat", "esp" }
+local tab_icons = { scripts = "📜", movimento = "🖱", misc = "✨", spins = "🔄", combat = "⚔", esp = "👁" }
+local tab_lucide = { scripts = "scroll-text", movimento = "mouse-pointer-2", misc = "sparkles", spins = "rotate-cw", combat = "swords", esp = "eye" }
+local tab_names = { scripts = "Scripts", movimento = "Movimento", misc = "Misc", spins = "Spins", combat = "Combat", esp = "ESP" }
 
 local active_tab = "scripts"
 local function set_active_tab(key)
@@ -316,7 +316,7 @@ end
 for i, key in ipairs(tab_order) do
     local btn = Instance.new("TextButton")
     btn.Name = key .. "_btn"
-    btn.Size = UDim2.new(0, 36, 0, 36)
+    btn.Size = UDim2.new(0, 44, 0, 44)
     btn.BackgroundColor3 = colors.bg_item
     btn.Text = tab_icons[key]
     btn.TextColor3 = colors.text
@@ -331,13 +331,13 @@ for i, key in ipairs(tab_order) do
     btn_corner.Parent = btn
 
     local icon_img = Instance.new("ImageLabel")
-    icon_img.Size = UDim2.new(0, 18, 0, 18)
+    icon_img.Size = UDim2.new(0, 22, 0, 22)
     icon_img.AnchorPoint = Vector2.new(0.5, 0.5)
     icon_img.Position = UDim2.new(0.5, 0, 0.5, 0)
     icon_img.BackgroundTransparency = 1
     icon_img.ImageColor3 = colors.text_dim
     icon_img.Parent = btn
-    local icon_set = apply_icon(icon_img, tab_lucide[key], 18)
+    local icon_set = apply_icon(icon_img, tab_lucide[key], 22)
     if icon_set then btn.Text = "" else icon_img:Destroy() icon_img = nil end
 
     local tab_content = Instance.new("ScrollingFrame")
