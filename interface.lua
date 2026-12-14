@@ -1,3 +1,4 @@
+-- lua, roblox exploit gui, client, target: Volleyball Legends (Fusion Hub)
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
@@ -21,6 +22,17 @@ local state = {
     esp_ball = false,
     speed_boost = false,
     reach_mult = 1.0,
+
+    esp_players = false,
+    esp_boxes = false,
+
+    hitbox_enabled = false,
+    hitbox_size = 6,
+
+    auto_spin = false,
+    spin_speed = 1.0,
+
+    auto_redeem = false,
 }
 
 local callbacks = {
@@ -30,6 +42,17 @@ local callbacks = {
     esp_ball = function(v) end,
     speed_boost = function(v) end,
     reach_mult = function(v) end,
+
+    esp_players = function(v) end,
+    esp_boxes = function(v) end,
+
+    hitbox_enabled = function(v) end,
+    hitbox_size = function(v) end,
+
+    auto_spin = function(v) end,
+    spin_speed = function(v) end,
+
+    auto_redeem = function(v) end,
 }
 
 local lucide_ok, Lucide = pcall(function()
@@ -275,10 +298,10 @@ content_pad.PaddingRight = UDim.new(0, 14)
 content_pad.Parent = content
 
 local tabs = {}
-local tab_order = { "scripts", "movimento", "config", "ajustes", "loja" }
-local tab_icons = { scripts = "📜", movimento = "🖱", config = "⚙", ajustes = "🛠", loja = "🛒" }
-local tab_lucide = { scripts = "scroll-text", movimento = "mouse-pointer-2", config = "settings", ajustes = "wrench", loja = "shopping-cart" }
-local tab_names = { scripts = "Scripts", movimento = "Movimento", config = "Configurações", ajustes = "Ajustes", loja = "Loja" }
+local tab_order = { "scripts", "movimento", "config", "ajustes", "loja", "misc", "spins", "combat", "esp" }
+local tab_icons = { scripts = "📜", movimento = "🖱", config = "⚙", ajustes = "🛠", loja = "🛒", misc = "✨", spins = "🔄", combat = "⚔", esp = "👁" }
+local tab_lucide = { scripts = "scroll-text", movimento = "mouse-pointer-2", config = "settings", ajustes = "wrench", loja = "shopping-cart", misc = "sparkles", spins = "rotate-cw", combat = "swords", esp = "eye" }
+local tab_names = { scripts = "Scripts", movimento = "Movimento", config = "Configurações", ajustes = "Ajustes", loja = "Loja", misc = "Misc", spins = "Spins", combat = "Combat", esp = "ESP" }
 
 local active_tab = "scripts"
 local function set_active_tab(key)
@@ -394,6 +417,13 @@ local function make_toggle(parent, label_text, key, order)
     knob_corner.CornerRadius = UDim.new(1, 0)
     knob_corner.Parent = knob
 
+    local function sync_visual()
+        local on = state[key]
+        switch.BackgroundColor3 = on and colors.accent or Color3.fromRGB(60, 50, 70)
+        knob.Position = on and UDim2.new(0, 20, 0.5, -7) or UDim2.new(0, 2, 0.5, -7)
+    end
+    sync_visual()
+
     switch.MouseButton1Click:Connect(function()
         state[key] = not state[key]
         local on = state[key]
@@ -401,6 +431,11 @@ local function make_toggle(parent, label_text, key, order)
         TweenService:Create(knob, TweenInfo.new(0.15), { Position = on and UDim2.new(0, 20, 0.5, -7) or UDim2.new(0, 2, 0.5, -7) }):Play()
         callbacks[key](on)
     end)
+
+    row.set_external = function(on)
+        state[key] = on
+        sync_visual()
+    end
 
     return row
 end
@@ -486,6 +521,27 @@ make_toggle(tabs.scripts.content, "ESP Bola", "esp_ball", 4)
 make_toggle(tabs.movimento.content, "Speed Boost", "speed_boost", 1)
 make_slider(tabs.movimento.content, "Reach Multiplier", "reach_mult", 1.0, 3.0, 2)
 
+make_toggle(tabs.misc.content, "Auto Pegar Todos Códigos", "auto_redeem", 1)
+local misc_status_label = Instance.new("TextLabel")
+misc_status_label.Size = UDim2.new(1, 0, 0, 18)
+misc_status_label.BackgroundTransparency = 1
+misc_status_label.Text = "status: ocioso"
+misc_status_label.TextColor3 = colors.text_dim
+misc_status_label.Font = Enum.Font.Code
+misc_status_label.TextSize = 12
+misc_status_label.TextXAlignment = Enum.TextXAlignment.Left
+misc_status_label.LayoutOrder = 2
+misc_status_label.Parent = tabs.misc.content
+
+make_toggle(tabs.spins.content, "Auto Spin", "auto_spin", 1)
+make_slider(tabs.spins.content, "Velocidade Spin", "spin_speed", 0.5, 3.0, 2)
+
+make_toggle(tabs.combat.content, "Hitbox Expandida", "hitbox_enabled", 1)
+make_slider(tabs.combat.content, "Tamanho Hitbox", "hitbox_size", 5, 15, 2)
+
+make_toggle(tabs.esp.content, "ESP Jogadores", "esp_players", 1)
+make_toggle(tabs.esp.content, "ESP Caixas", "esp_boxes", 2)
+
 set_active_tab("scripts")
 
 local toggle_gui = Instance.new("ScreenGui")
@@ -523,4 +579,15 @@ UserInputService.InputBegan:Connect(function(input, gpe)
     end
 end)
 
-return state, callbacks
+-- usado pelos módulos de feature pra escrever status e desligar o switch sozinho (ex: depois do auto redeem terminar)
+local function set_misc_status(text)
+    misc_status_label.Text = "status: " .. text
+end
+
+local function force_toggle_off(key)
+    state[key] = false
+    local row = tabs.misc.content:FindFirstChild(key) or tabs.spins.content:FindFirstChild(key) or tabs.combat.content:FindFirstChild(key) or tabs.esp.content:FindFirstChild(key)
+    if row and row.set_external then row.set_external(false) end
+end
+
+return state, callbacks, tabs, set_misc_status, force_toggle_off
