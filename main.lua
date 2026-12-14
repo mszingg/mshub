@@ -874,3 +874,591 @@ local function esp_module(state, callbacks, tabs, set_status, force_toggle_off)
         end
     end
 end
+-- ============================================================
+-- COMBAT
+-- ============================================================
+local function combat_module(state, callbacks, tabs, set_status, force_toggle_off)
+    local Players = game:GetService("Players")
+    local ReplicatedStorage = game:GetService("ReplicatedStorage")
+    local Workspace = game:GetService("Workspace")
+    local RunService = game:GetService("RunService")
+    local LocalPlayer = Players.LocalPlayer
+
+    local function find_knit_remote(service_name, remote_name)
+        for _, inst in ipairs(ReplicatedStorage:GetDescendants()) do
+            if inst:IsA("RemoteFunction") and inst.Name == remote_name then
+                local parent = inst.Parent
+                local service = parent and parent.Parent
+                if service and service.Name == service_name then return inst end
+            end
+        end
+        return nil
+    end
+
+    local function find_remote_by_keywords(keywords)
+        for _, inst in ipairs(ReplicatedStorage:GetDescendants()) do
+            if inst:IsA("RemoteEvent") or inst:IsA("RemoteFunction") then
+                local n = inst.Name:lower()
+                for _, kw in ipairs(keywords) do
+                    if n:find(kw, 1, true) then return inst end
+                end
+            end
+        end
+        return nil
+    end
+
+    local create_hitbox_remote = find_knit_remote("BallService", "CreateHitbox")
+    local has_hook = (hookmetamethod ~= nil) and (getrawmetatable ~= nil) and (setreadonly ~= nil)
+    local newc = newcclosure or function(f) return f end
+
+    if create_hitbox_remote then
+        set_status("CreateHitbox encontrado")
+    else
+        set_status("CreateHitbox não achado — hitbox só visual")
+    end
+
+    if create_hitbox_remote and has_hook then
+        local mt = getrawmetatable(game)
+        local old_namecall = mt.__namecall
+        setreadonly(mt, false)
+
+        mt.__namecall = newc(function(self, ...)
+            local method = getnamecallmethod()
+            local args = { ... }
+
+            if self == create_hitbox_remote and method == "InvokeServer" and state.hitbox_enabled then
+                local mult = state.hitbox_size / 6
+                for i, a in ipairs(args) do
+                    if typeof(a) == "number" then
+                        if a >= 0.5 and a <= 50 then
+                            args[i] = a * mult
+                        end
+                    elseif typeof(a) == "Vector3" then
+                        local m = a.Magnitude
+                        if m >= 0.5 and m <= 50 then
+                            args[i] = a * mult
+                        end
+                    end
+                end
+                return old_namecall(self, table.unpack(args))
+            end
+
+            return old_namecall(self, ...)
+        end)
+
+        setreadonly(mt, true)
+    end
+
+    local visual_part = nil
+
+    local function destroy_visual()
+        if visual_part then
+            visual_part:Destroy()
+            visual_part = nil
+        end
+    end
+
+    local function rebuild_visual()
+        destroy_visual()
+        if not state.hitbox_enabled then return end
+
+        local char = LocalPlayer.Character
+        local hrp = char and char:FindFirstChild("HumanoidRootPart")
+        if not hrp then return end
+
+        local p = Instance.new("Part")
+        p.Name = "P_HitboxVisual"
+        p.Size = Vector3.new(state.hitbox_size, state.hitbox_size, state.hitbox_size)
+        p.Transparency = 0.75
+        p.Color = Color3.fromRGB(150, 60, 225)
+        p.Material = Enum.Material.ForceField
+        p.CanCollide = false
+        p.CanQuery = false
+        p.CanTouch = false
+        p.Massless = true
+        p.Anchored = false
+        p.Parent = char
+
+        p.CFrame = hrp.CFrame
+        local weld = Instance.new("WeldConstraint")
+        weld.Part0 = hrp
+        weld.Part1 = p
+        weld.Parent = p
+
+        visual_part = p
+    end
+
+    callbacks.hitbox_enabled = function() rebuild_visual() end
+    callbacks.hitbox_size = function(v)
+        if visual_part then
+            visual_part.Size = Vector3.new(v, v, v)
+        end
+    end
+
+    LocalPlayer.CharacterAdded:Connect(function()
+        visual_part = nil
+        task.wait(0.4)
+        rebuild_visual()
+    end)
+
+    local serve_remote = find_remote_by_keywords({ "serve" })
+    local spike_remote = find_remote_by_keywords({ "spike", "attack", "hit" })
+    local dive_remote = find_remote_by_keywords({ "dive" })
+
+    if not serve_remote and not spike_remote and not dive_remote then
+        set_status("ações: nenhum remote achado")
+    else
+        set_status("ações: " .. (serve_remote and "serve " or "") .. (spike_remote and "spike " or "") .. (dive_remote and "dive" or ""))
+    end
+
+    local function get_ball()
+        for _, inst in ipairs(Workspace:GetDescendants()) do
+            if inst:IsA("BasePart") and inst.Name:lower():find("ball", 1, true) then
+                return inst
+            end
+        end
+        return nil
+    end
+
+    local function fire(remote)
+        if not remote then return end
+        task.spawn(function()
+            pcall(function()
+                if remote:IsA("RemoteEvent") then
+                    remote:FireServer()
+                else
+                    remote:InvokeServer()
+                end
+            end)
+        end)
+    end
+
+    local last_action = 0
+    RunService.Heartbeat:Connect(function()
+        if not (state.auto_serve or state.auto_spike or state.auto_dive) then return end
+        local now = os.clock()
+        if now - last_action < 0.25 then return end
+
+        local char = LocalPlayer.Character
+        local hrp = char and char:FindFirstChild("HumanoidRootPart")
+        if not hrp then return end
+
+        local ball = get_ball()
+        if not ball then return end
+
+        local dist = (ball.Position - hrp.Position).Magnitude
+        if dist > state.hit_range then return end
+
+        if state.auto_serve and serve_remote then
+            fire(serve_remote)
+            last_action = now
+        elseif state.auto_spike and spike_remote then
+            fire(spike_remote)
+            last_action = now
+        elseif state.auto_dive and dive_remote then
+            fire(dive_remote)
+            last_action = now
+        end
+    end)
+end
+
+-- ============================================================
+-- SPIN
+-- ============================================================
+local function spin_module(state, callbacks, tabs, set_status, force_toggle_off)
+    local Players = game:GetService("Players")
+    local ReplicatedStorage = game:GetService("ReplicatedStorage")
+    local TeleportService = game:GetService("TeleportService")
+    local LocalPlayer = Players.LocalPlayer
+
+    local PINNED = { lucky_style = nil, lucky_ability = nil, style = nil, ability = nil }
+
+    local SAVE_PATTERNS = {
+        "save", "sync", "profile", "datastore", "persist",
+        "checkpoint", "autosave", "updatedata", "setdata", "commit", "store",
+    }
+    local LUCKY_ARG = true
+
+    local remotes = {}
+    for _, inst in ipairs(ReplicatedStorage:GetDescendants()) do
+        if inst:IsA("RemoteFunction") or inst:IsA("RemoteEvent") then
+            remotes[#remotes + 1] = inst
+        end
+    end
+
+    local function find_by_fullname(name)
+        if not name then return nil end
+        for _, inst in ipairs(remotes) do
+            if inst:GetFullName() == name then return inst end
+        end
+        return nil
+    end
+
+    local function find_remote(service_key, name_keys)
+        for _, inst in ipairs(remotes) do
+            local parent = inst.Parent
+            local service = parent and parent.Parent
+            local sname = service and service.Name:lower() or ""
+            local rname = inst.Name:lower()
+            if sname:find(service_key, 1, true) then
+                for _, nk in ipairs(name_keys) do
+                    if rname:find(nk, 1, true) then return inst end
+                end
+            end
+        end
+        return nil
+    end
+
+    local function resolve_pool(pool)
+        pool = pool or state.spin_pool
+        local is_ability = pool:find("Ability") ~= nil
+        local is_lucky = pool:find("Lucky") ~= nil
+        local service_key = is_ability and "ability" or "style"
+
+        local remote
+        if is_ability then
+            remote = find_by_fullname(PINNED.lucky_ability)
+        else
+            remote = find_by_fullname(PINNED.lucky_style)
+        end
+        if not remote then
+            remote = find_by_fullname(is_ability and PINNED.ability or PINNED.style)
+        end
+
+        if not remote then
+            if is_lucky then
+                remote = find_remote(service_key, { "lucky" })
+            end
+            if not remote then
+                remote = find_remote(service_key, { "spin", "roll" })
+            end
+        end
+
+        if not remote and not is_ability then
+            remote = find_remote("idle", { "spin", "wheel" })
+        end
+
+        if not remote then return nil, false end
+
+        local lucky = is_lucky and not remote.Name:lower():find("lucky", 1, true)
+        return remote, lucky
+    end
+
+    local function has_lucky_remote()
+        return find_remote("style", { "lucky" }) or find_remote("ability", { "lucky" })
+    end
+
+    local function read_spins(pool)
+        local want_lucky = (pool or state.spin_pool):find("Lucky") ~= nil
+
+        local function score(name)
+            name = name:lower()
+            if not name:find("spin", 1, true) then return -1 end
+            if want_lucky then
+                return name:find("lucky", 1, true) and 3 or -1
+            end
+            return name:find("lucky", 1, true) and -1 or 2
+        end
+
+        local best, best_score = nil, -1
+        local function consider(inst, name)
+            local s = score(name)
+            if s > best_score and (inst:IsA("IntValue") or inst:IsA("NumberValue")) then
+                best, best_score = inst, s
+            end
+        end
+
+        for name, val in pairs(LocalPlayer:GetAttributes()) do
+            if type(val) == "number" then
+                local s = score(name)
+                if s > best_score then
+                    best, best_score = val, s
+                end
+            end
+        end
+
+        for _, inst in ipairs(LocalPlayer:GetDescendants()) do
+            if inst:IsA("IntValue") or inst:IsA("NumberValue") then
+                consider(inst, inst.Name)
+            end
+        end
+
+        if best == nil then return nil end
+        if type(best) == "number" then return best end
+        return best.Value
+    end
+
+    local lock = false
+    local hooked = false
+    local newc = newcclosure or function(f) return f end
+
+    local function is_save_remote(inst)
+        local n = inst.Name:lower()
+        for _, p in ipairs(SAVE_PATTERNS) do
+            if n:find(p, 1, true) then return true end
+        end
+        return false
+    end
+
+    local function install_hook()
+        if hooked then return end
+        if not (getrawmetatable and hookmetamethod and setreadonly and newcclosure) then return end
+        local mt = getrawmetatable(game)
+        local old = mt.__namecall
+        setreadonly(mt, false)
+        mt.__namecall = newc(function(self, ...)
+            local method = getnamecallmethod()
+            if lock and (method == "InvokeServer" or method == "FireServer") then
+                if typeof(self) == "Instance" and is_save_remote(self) then
+                    return nil
+                end
+            end
+            return old(self, ...)
+        end)
+        setreadonly(mt, true)
+        hooked = true
+    end
+
+    install_hook()
+    -- (continuação spin_module — cola isso imediatamente após o end acima, mas DENTRO da função spin_module)
+        local rolling_back = false
+
+    local function do_rollback(reason)
+        if rolling_back then return end
+        rolling_back = true
+        lock = true
+        set_status("rollback: " .. tostring(reason or "manual"))
+        task.wait(0.4)
+        pcall(function()
+            TeleportService:Teleport(game.PlaceId, LocalPlayer)
+        end)
+        task.delay(4, function()
+            pcall(function() LocalPlayer:Kick("rollback") end)
+        end)
+    end
+
+    callbacks.rollback_now = function()
+        do_rollback("botão")
+    end
+
+    local function normalize(s)
+        return tostring(s):lower():gsub("%s+", ""):gsub("[%p]", "")
+    end
+
+    local function matches_target(value, target)
+        if not value then return false end
+        local t = normalize(target)
+        if type(value) == "string" then
+            return normalize(value):find(t, 1, true) ~= nil
+        elseif type(value) == "table" then
+            for _, v in pairs(value) do
+                if matches_target(v, target) then return true end
+            end
+        end
+        return false
+    end
+
+    local function check_attributes(target)
+        for name, val in pairs(LocalPlayer:GetAttributes()) do
+            if type(val) == "string" and matches_target(val, target) then
+                return true
+            end
+        end
+        return false
+    end
+
+    local spins_done = 0
+    local spin_busy = false
+    local last_spin = 0
+
+    local function do_spin()
+        if spin_busy then return end
+        local remote, lucky = resolve_pool(state.spin_pool)
+        if not remote then
+            set_status("remote de spin não achado")
+            force_toggle_off("auto_spin")
+            return
+        end
+
+        spin_busy = true
+        local args = lucky and { LUCKY_ARG } or {}
+        local ok, res = pcall(function() return remote:InvokeServer(table.unpack(args)) end)
+        spin_busy = false
+        spins_done = spins_done + 1
+
+        if ok and matches_target(res, state.spin_target) then
+            lock = false
+            set_status("ALVO: " .. state.spin_target .. " — salvando")
+            force_toggle_off("auto_spin")
+            task.wait(2)
+            pcall(function() TeleportService:Teleport(game.PlaceId, LocalPlayer) end)
+            return
+        end
+
+        if check_attributes(state.spin_target) then
+            lock = false
+            set_status("alvo confirmado nos atributos")
+            force_toggle_off("auto_spin")
+        end
+    end
+
+    task.spawn(function()
+        while true do
+            task.wait(0.15)
+
+            if state.auto_rollback then
+                local count = read_spins(state.spin_pool)
+                if count == nil then count = -spins_done end
+                if count <= state.rollback_at then
+                    do_rollback("spins acabaram")
+                    break
+                end
+            end
+
+            if state.auto_spin then
+                local now = os.clock()
+                if now - last_spin >= state.spin_delay then
+                    if state.max_spins > 0 and spins_done >= state.max_spins then
+                        set_status("limite de spins atingido")
+                        force_toggle_off("auto_spin")
+                    else
+                        last_spin = now
+                        do_spin()
+                    end
+                end
+            end
+        end
+    end)
+
+    callbacks.auto_spin = function(v)
+        if v then
+            lock = true
+            spins_done = 0
+            set_status("auto spin ativo")
+            local remote = resolve_pool(state.spin_pool)
+            if not remote then
+                set_status("remote não achado")
+                force_toggle_off("auto_spin")
+            end
+        else
+            if not state.auto_rollback then lock = false end
+        end
+    end
+
+    callbacks.auto_rollback = function(v)
+        if v then
+            lock = true
+            set_status("auto rollback armado")
+            if not has_lucky_remote() then
+                set_status("aviso: remote lucky não achado")
+            end
+        else
+            if not state.auto_spin then lock = false end
+        end
+    end
+
+    callbacks.spin_delay = function() end
+    callbacks.max_spins = function() end
+    callbacks.rollback_at = function() end
+    callbacks.spin_target = function() end
+end
+
+-- ============================================================
+-- MISC
+-- ============================================================
+local function misc_module(state, callbacks, tabs, set_status, force_toggle_off)
+    local Players = game:GetService("Players")
+    local ReplicatedStorage = game:GetService("ReplicatedStorage")
+    local TeleportService = game:GetService("TeleportService")
+    local VirtualUser = game:GetService("VirtualUser")
+    local LocalPlayer = Players.LocalPlayer
+
+    local codes_list = {
+        "UPDATE_100", "TSH_IS_BACK", "CLANS",
+        "CENTURYWOW!", "LUCKYSPIN20!",
+        "UPDATE_99", "SEASON_21", "LET_IT_SNOW",
+        "UPDATE_98", "KORUTO", "HIGH_NOON",
+    }
+
+    local function find_knit_remote(service_name, remote_name)
+        for _, inst in ipairs(ReplicatedStorage:GetDescendants()) do
+            if inst:IsA("RemoteFunction") and inst.Name == remote_name then
+                local parent = inst.Parent
+                local service = parent and parent.Parent
+                if service and service.Name == service_name then return inst end
+            end
+        end
+        return nil
+    end
+
+    local function redeem_all()
+        local remote = find_knit_remote("CodeService", "Redeem")
+        if not remote then
+            set_status("CodeService.Redeem não achado")
+            force_toggle_off("auto_redeem")
+            return
+        end
+
+        local ok_count = 0
+        for i, code in ipairs(codes_list) do
+            set_status(string.format("código %d/%d: %s", i, #codes_list, code))
+            local ok, res = pcall(function() return remote:InvokeServer(code) end)
+            if ok and res then ok_count = ok_count + 1 end
+            task.wait(0.35)
+        end
+
+        set_status(string.format("códigos: %d/%d aceitos", ok_count, #codes_list))
+        force_toggle_off("auto_redeem")
+    end
+
+    callbacks.auto_redeem = function(v)
+        if v then task.spawn(redeem_all) end
+    end
+
+    task.spawn(function()
+        while task.wait(30) do
+            if state.anti_afk then
+                pcall(function()
+                    VirtualUser:CaptureController()
+                    VirtualUser:ClickButton1(Vector2.new(0, 0))
+                end)
+            end
+        end
+    end)
+
+    callbacks.anti_afk = function(v)
+        if v then set_status("anti-afk ligado") end
+    end
+
+    callbacks.rejoin_now = function()
+        pcall(function() TeleportService:Teleport(game.PlaceId, LocalPlayer) end)
+    end
+
+    LocalPlayer.PlayerGui.ChildAdded:Connect(function(child)
+        if state.auto_rejoin and child.Name == "ErrorPrompt" then
+            task.wait(2)
+            callbacks.rejoin_now()
+        end
+    end)
+
+    callbacks.auto_rejoin = function(v)
+        if v then set_status("rejoin automático armado") end
+    end
+end
+
+-- ============================================================
+-- BOOT
+-- ============================================================
+local ok_boot, err_boot = pcall(function()
+    esp_module(state, callbacks, tabs, set_status, force_toggle_off)
+    combat_module(state, callbacks, tabs, set_status, force_toggle_off)
+    spin_module(state, callbacks, tabs, set_status, force_toggle_off)
+    misc_module(state, callbacks, tabs, set_status, force_toggle_off)
+end)
+
+if ok_boot then
+    set_status("hub carregado — 4 abas")
+    print("[Fusion] hub carregado")
+else
+    warn("[Fusion] erro no boot: " .. tostring(err_boot))
+end
