@@ -1,12 +1,16 @@
 -- lua, misc module, client, target: Volleyball Legends (Fusion Hub)
--- confirmado no dump: ReplicatedStorage...knit.Services.CodeService.RF.Redeem
--- FILL: só falta a lista de códigos ativos (codes_list abaixo).
-return function(state, callbacks, tabs, set_misc_status, force_toggle_off)
+return function(state, callbacks, tabs, set_status, force_toggle_off)
+    local Players = game:GetService("Players")
     local ReplicatedStorage = game:GetService("ReplicatedStorage")
+    local TeleportService = game:GetService("TeleportService")
+    local VirtualUser = game:GetService("VirtualUser")
+    local LocalPlayer = Players.LocalPlayer
 
     local codes_list = {
-        -- "FILL: CODE1",
-        -- "FILL: CODE2",
+        "UPDATE_100", "TSH_IS_BACK", "CLANS",
+        "CENTURYWOW!", "LUCKYSPIN20!",
+        "UPDATE_99", "SEASON_21", "LET_IT_SNOW",
+        "UPDATE_98", "KORUTO", "HIGH_NOON",
     }
 
     local function find_knit_remote(service_name, remote_name)
@@ -23,32 +27,54 @@ return function(state, callbacks, tabs, set_misc_status, force_toggle_off)
     local function redeem_all()
         local remote = find_knit_remote("CodeService", "Redeem")
         if not remote then
-            set_misc_status("CodeService.RF.Redeem não encontrado (jogo atualizou?)")
+            set_status("CodeService.Redeem não achado")
             force_toggle_off("auto_redeem")
             return
         end
 
-        local ok_count, total = 0, #codes_list
-        if total == 0 then
-            set_misc_status("lista de códigos vazia, preenche codes_list")
-            force_toggle_off("auto_redeem")
-            return
-        end
-
+        local ok_count = 0
         for i, code in ipairs(codes_list) do
-            set_misc_status(string.format("resgatando %d/%d: %s", i, total, code))
-            local ok, result = pcall(function() return remote:InvokeServer(code) end)
-            if ok and result then ok_count = ok_count + 1 end
-            task.wait(0.4)
+            set_status(string.format("código %d/%d: %s", i, #codes_list, code))
+            local ok, res = pcall(function() return remote:InvokeServer(code) end)
+            if ok and res then ok_count = ok_count + 1 end
+            task.wait(0.35)
         end
 
-        set_misc_status(string.format("concluído: %d/%d resgatados", ok_count, total))
+        set_status(string.format("códigos: %d/%d aceitos", ok_count, #codes_list))
         force_toggle_off("auto_redeem")
     end
 
     callbacks.auto_redeem = function(v)
-        if v then
-            task.spawn(redeem_all)
+        if v then task.spawn(redeem_all) end
+    end
+
+    task.spawn(function()
+        while task.wait(30) do
+            if state.anti_afk then
+                pcall(function()
+                    VirtualUser:CaptureController()
+                    VirtualUser:ClickButton1(Vector2.new(0, 0))
+                end)
+            end
         end
+    end)
+
+    callbacks.anti_afk = function(v)
+        if v then set_status("anti-afk ligado") end
+    end
+
+    callbacks.rejoin_now = function()
+        pcall(function() TeleportService:Teleport(game.PlaceId, LocalPlayer) end)
+    end
+
+    LocalPlayer.PlayerGui.ChildAdded:Connect(function(child)
+        if state.auto_rejoin and child.Name == "ErrorPrompt" then
+            task.wait(2)
+            callbacks.rejoin_now()
+        end
+    end)
+
+    callbacks.auto_rejoin = function(v)
+        if v then set_status("rejoin automático armado") end
     end
 end
