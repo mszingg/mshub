@@ -757,7 +757,7 @@ local function addLucide(parent, name, size, color)
     return img, fb
 end
 
-local function rowBase(parent, order, h, label, desc, icon, rightPad)
+local function rowBase(parent, order, h, label, desc, icon, rightPad, titleH)
     local row = new("Frame", {
         Size = UDim2.new(1, 0, 0, h),
         Position = UDim2.new(0, 0, 0, order or 0),
@@ -768,19 +768,32 @@ local function rowBase(parent, order, h, label, desc, icon, rightPad)
     corner(row, UDim.new(0, 12))
     border(row, C.stroke)
 
-    local box = new("Frame", {
-        Size = UDim2.new(0, 36, 0, 36),
-        Position = UDim2.new(0, 12, 0, 10),
-        BackgroundColor3 = Color3.fromRGB(40, 28, 64),
-        BorderSizePixel = 0,
-    }, row)
-    corner(box, UDim.new(0, 10))
-    addLucide(box, icon or "circle", 20, C.purple2)
-
+    local hasIcon = icon ~= nil and icon ~= ""
     local hasDesc = desc ~= nil and desc ~= ""
+    if hasIcon then
+        local box = new("Frame", {
+            Size = UDim2.new(0, 36, 0, 36),
+            Position = UDim2.new(0, 12, 0, 10),
+            BackgroundColor3 = Color3.fromRGB(40, 28, 64),
+            BorderSizePixel = 0,
+        }, row)
+        corner(box, UDim.new(0, 10))
+        addLucide(box, icon, 20, C.purple2)
+    end
+
+    local ty, th
+    if hasDesc then
+        ty, th = 10, 18
+    elseif titleH then
+        ty, th = 0, titleH
+    elseif hasIcon then
+        ty, th = 10, 36
+    else
+        ty, th = 0, h
+    end
     new("TextLabel", {
-        Size = UDim2.new(1, -(rightPad or 150), 0, hasDesc and 18 or 36),
-        Position = UDim2.new(0, 58, 0, 10),
+        Size = UDim2.new(1, -(rightPad or 150), 0, th),
+        Position = UDim2.new(0, hasIcon and 58 or 16, 0, ty),
         BackgroundTransparency = 1,
         Font = FONT_B,
         Text = label,
@@ -793,7 +806,7 @@ local function rowBase(parent, order, h, label, desc, icon, rightPad)
     if hasDesc then
         new("TextLabel", {
             Size = UDim2.new(1, -(rightPad or 150), 0, 16),
-            Position = UDim2.new(0, 58, 0, 29),
+            Position = UDim2.new(0, hasIcon and 58 or 16, 0, 29),
             BackgroundTransparency = 1,
             Font = FONT,
             Text = desc,
@@ -872,11 +885,11 @@ local function makeToggle(parent, y, label, default, onChange, rowH, desc, tag)
 end
 
 local function makeSlider(parent, y, label, minVal, maxVal, default, onChange, step, desc, tag, unit)
-    local row = rowBase(parent, y, 80, label, desc, tag, 150)
+    local row = rowBase(parent, y, 80, label, desc, tag, 150, 52)
 
     local valueLbl = new("TextLabel", {
         Size = UDim2.new(0, 110, 0, 18),
-        Position = UDim2.new(1, -124, 0, 10),
+        Position = UDim2.new(1, -124, 0, 17),
         BackgroundTransparency = 1,
         Font = FONT_B,
         Text = "",
@@ -1386,7 +1399,7 @@ local hbRow = makeToggle(hbList, 0, "Hitbox da bola", false, function(on)
         if not on then gearBtn.BackgroundColor3 = PANEL_BTN end
     end
     if settingsPanel and not on then settingsPanel.Visible = false end
-end, 56, "", "target")
+end, 56, "", nil)
 
 -- engrenagem (so aparece com a hitbox ligada)
 gearBtn = new("TextButton", {
@@ -1402,85 +1415,97 @@ corner(gearBtn, UDim.new(0, 9))
 border(gearBtn, C.stroke)
 addLucide(gearBtn, "settings", 18, C.purple2)
 
--- tamanho: botao + menu de rolagem
-local sizeRow = rowBase(hbList, 10, 56, "Tamanho", "", "ruler", 200)
-local sizeBtn = new("TextButton", {
-    Size = UDim2.new(0, 120, 0, 32),
-    Position = UDim2.new(1, -134, 0.5, -16),
-    BackgroundColor3 = PANEL_BTN,
+-- tamanho: roda de rolagem (arrasta pra cima/baixo, o valor do meio vale)
+local ITEM_H = 26
+local WHEEL_W, WHEEL_H = 120, ITEM_H * 3
+local sizeRow = rowBase(hbList, 10, 100, "Tamanho", "", nil, 200)
+
+local wheelBox = new("Frame", {
+    Size = UDim2.new(0, WHEEL_W, 0, WHEEL_H),
+    Position = UDim2.new(1, -(WHEEL_W + 14), 0.5, -WHEEL_H / 2),
+    BackgroundColor3 = Color3.fromRGB(34, 24, 54),
     BorderSizePixel = 0,
-    Text = "",
-    AutoButtonColor = false,
+    ClipsDescendants = true,
 }, sizeRow)
-corner(sizeBtn, UDim.new(0, 9))
-border(sizeBtn, C.stroke)
-local sizeLbl = new("TextLabel", {
-    Size = UDim2.new(1, -30, 1, 0),
-    Position = UDim2.new(0, 10, 0, 0),
-    BackgroundTransparency = 1,
-    Font = FONT_M,
-    Text = "",
-    TextSize = 12,
-    TextColor3 = C.text,
-    TextXAlignment = Enum.TextXAlignment.Left,
-}, sizeBtn)
-local chev = new("Frame", {
-    Size = UDim2.new(0, 24, 1, 0),
-    Position = UDim2.new(1, -26, 0, 0),
-    BackgroundTransparency = 1,
-}, sizeBtn)
-addLucide(chev, "chevron-down", 16, C.muted)
+corner(wheelBox, UDim.new(0, 10))
+border(wheelBox, C.stroke)
 
-local sizeList = new("ScrollingFrame", {
-    Size = UDim2.new(1, 0, 0, 150),
-    LayoutOrder = 11,
-    BackgroundColor3 = C.item,
+local band = new("Frame", {
+    Size = UDim2.new(1, -8, 0, ITEM_H),
+    Position = UDim2.new(0, 4, 0, ITEM_H),
+    BackgroundColor3 = C.purple,
+    BackgroundTransparency = 0.55,
     BorderSizePixel = 0,
-    ScrollBarThickness = 3,
-    ScrollBarImageColor3 = C.purple,
-    CanvasSize = UDim2.new(0, 0, 0, 0),
-    AutomaticCanvasSize = Enum.AutomaticSize.Y,
-    ScrollingDirection = Enum.ScrollingDirection.Y,
-    Visible = false,
-}, hbList)
-corner(sizeList, UDim.new(0, 12))
-border(sizeList, C.stroke)
-new("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }, sizeList)
-new("UIPadding", {
-    PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6),
-    PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 10),
-}, sizeList)
+    ZIndex = 1,
+}, wheelBox)
+corner(band, UDim.new(0, 7))
 
-local sizeOptions = {}
-local function setSize(n)
-    hitbox.size = n
-    sizeLbl.Text = n .. " studs"
-    for _, o in ipairs(sizeOptions) do
-        o.btn.BackgroundColor3 = (o.n == n) and C.purple or Color3.fromRGB(34, 24, 54)
-    end
-    if hitbox.on then applyHitbox() end
-end
-for i, n in ipairs(SIZES) do
-    local b = new("TextButton", {
-        Size = UDim2.new(1, 0, 0, 30),
-        LayoutOrder = i,
-        BackgroundColor3 = Color3.fromRGB(34, 24, 54),
-        BorderSizePixel = 0,
-        Font = FONT_M,
-        Text = n .. " studs",
-        TextSize = 12,
+local wheel = new("ScrollingFrame", {
+    Size = UDim2.new(1, 0, 1, 0),
+    BackgroundTransparency = 1,
+    BorderSizePixel = 0,
+    ScrollBarThickness = 0,
+    CanvasSize = UDim2.new(0, 0, 0, ITEM_H * (#SIZES + 2)),
+    ScrollingDirection = Enum.ScrollingDirection.Y,
+    ElasticBehavior = Enum.ElasticBehavior.Never,
+    ZIndex = 2,
+}, wheelBox)
+
+local wheelItems = {}
+for k, n in ipairs(SIZES) do
+    wheelItems[k] = new("TextLabel", {
+        Size = UDim2.new(1, 0, 0, ITEM_H),
+        Position = UDim2.new(0, 0, 0, k * ITEM_H),
+        BackgroundTransparency = 1,
+        Font = FONT_B,
+        Text = tostring(n),
+        TextSize = 14,
         TextColor3 = C.text,
-        AutoButtonColor = false,
-    }, sizeList)
-    corner(b, UDim.new(0, 8))
-    sizeOptions[#sizeOptions + 1] = { n = n, btn = b }
-    onClick(b, function()
-        setSize(n)
-        sizeList.Visible = false
-    end)
+        ZIndex = 3,
+    }, wheel)
 end
-setSize(hitbox.size)
-onClick(sizeBtn, function() sizeList.Visible = not sizeList.Visible end)
+
+local wheelIdx, snapToken, snapping = 1, 0, false
+
+local function refreshWheel()
+    local center = wheel.CanvasPosition.Y / ITEM_H + 1
+    for k, lbl in ipairs(wheelItems) do
+        local d = math.abs(k - center)
+        lbl.TextTransparency = math.clamp(d * 0.5, 0, 0.8)
+        lbl.TextSize = d < 0.5 and 17 or 13
+    end
+end
+
+bind(wheel:GetPropertyChangedSignal("CanvasPosition"), function()
+    refreshWheel()
+    local k = math.clamp(math.floor(wheel.CanvasPosition.Y / ITEM_H + 0.5) + 1, 1, #SIZES)
+    if k ~= wheelIdx then
+        wheelIdx = k
+        hitbox.size = SIZES[k]
+        if hitbox.on then applyHitbox() end
+    end
+    if snapping then return end
+    snapToken = snapToken + 1
+    local mine = snapToken
+    task.delay(0.15, function()
+        if mine ~= snapToken or not wheel.Parent then return end
+        snapping = true
+        TweenService:Create(wheel, TweenInfo.new(0.12), {
+            CanvasPosition = Vector2.new(0, (wheelIdx - 1) * ITEM_H),
+        }):Play()
+        task.delay(0.2, function() snapping = false end)
+    end)
+end)
+
+do
+    local k0 = 1
+    for k, n in ipairs(SIZES) do
+        if n == hitbox.size then k0 = k end
+    end
+    wheelIdx = k0
+    wheel.CanvasPosition = Vector2.new(0, (k0 - 1) * ITEM_H)
+    refreshWheel()
+end
 
 -- painel da engrenagem: opacidade + cor
 settingsPanel = new("Frame", {
@@ -1495,9 +1520,9 @@ new("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.Layou
 makeSlider(settingsPanel, 1, "Opacidade", 0, 100, math.floor(hitbox.opacity * 100 + 0.5), function(v)
     hitbox.opacity = v / 100
     if hitbox.on then applyHitbox() end
-end, 5, "", "droplet", "%")
+end, 5, "", nil, "%")
 
-local colorRow = rowBase(settingsPanel, 2, 56, "Cor", "", "palette", 240)
+local colorRow = rowBase(settingsPanel, 2, 56, "Cor", "", nil, 240)
 local PALETTE = {
     Color3.fromRGB(168, 85, 247),
     Color3.fromRGB(236, 72, 153),
@@ -1538,11 +1563,41 @@ onClick(gearBtn, function()
 end)
 
 -- mantem o tamanho/cor aplicados (a bola pode trocar a cada ponto)
-local frameCount = 0
 bind(RunService.RenderStepped, function()
-    frameCount = frameCount + 1
-    if hitbox.on and frameCount % 3 == 0 then
-        applyHitbox()
+    if hitbox.on then applyHitbox() end
+end)
+
+-- status da bola (ajuda a ver se achou e se o jogo desfez o tamanho)
+local statusLbl = new("TextLabel", {
+    Size = UDim2.new(1, 0, 0, 22),
+    LayoutOrder = 100,
+    BackgroundTransparency = 1,
+    Font = FONT_M,
+    Text = "",
+    TextSize = 11,
+    TextColor3 = C.muted,
+    TextXAlignment = Enum.TextXAlignment.Left,
+    Visible = false,
+}, hbList)
+task.spawn(function()
+    while hubAlive do
+        if hitbox.on then
+            statusLbl.Visible = true
+            local b = ballRef
+            if b and b.Parent then
+                local ok, txt = pcall(function()
+                    return string.format("bola: %s  ·  %.0f studs", b.Name, b.Size.X)
+                end)
+                statusLbl.Text = ok and txt or "bola: ?"
+                statusLbl.TextColor3 = C.green
+            else
+                statusLbl.Text = "bola não encontrada"
+                statusLbl.TextColor3 = C.purple2
+            end
+        else
+            statusLbl.Visible = false
+        end
+        task.wait(0.4)
     end
 end)
 
