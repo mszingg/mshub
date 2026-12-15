@@ -155,29 +155,42 @@ do
     ------------------------------------------------------------------
     -- golpe: CreateHitbox + Interact (formato do probe)
     ------------------------------------------------------------------
+    -- pula pelo proprio controlador do jogo (com a animacao); false se nao achar
+    local function doJump()
+        local ok = pcall(function()
+            local Knit = require(ReplicatedStorage.Packages.Knit)
+            Knit.GetController("GameController"):PerformJump(nil, nil, nil, nil)
+        end)
+        if ok then callAsync("GameService", "RegisterMoved", "Jump") end
+        return ok
+    end
+
     local function hit(move, ball, look, moveDir, jumping)
         local sid = serverId(ball)
         if not sid then st.text = "bola sem ServerId" return false end
         local key = move .. tostring(math.floor(os.clock() * 1000) % 1000000)
-        if jumping then
+        local viaGame = false
+        if jumping then viaGame = doJump() end
+        if jumping and not viaGame then
             callAsync("BallService", "Jump", true)
             callAsync("GameService", "RegisterMoved", "Jump")
             callAsync("BallService", "UpdateTilt", 0, 1, 0)
-        end
-        callAsync("BallService", "CreateHitbox", {
-            BallId = sid, Charge = 1, Key = key,
-            ClientTimestamp = Workspace:GetServerTimeNow(), Move = move,
-        })
-        callAsync("BallService", "Interact", {
-            Charge = 1, Move = move, SpecialCharge = 0,
-            TiltDirection = Vector3.new(0, 1, 0), BallId = sid,
-            MoveDirection = moveDir or Vector3.new(0, 0, 0), Key = key,
-            From = "Client", LookVector = look,
-            Timestamp = Workspace:GetServerTimeNow(), ClientCanRunSpecial = false,
-        })
-        if jumping then
             task.delay(0.35, function() callAsync("BallService", "Jump", false) end)
         end
+        local function send()
+            callAsync("BallService", "CreateHitbox", {
+                BallId = sid, Charge = 1, Key = key,
+                ClientTimestamp = Workspace:GetServerTimeNow(), Move = move,
+            })
+            callAsync("BallService", "Interact", {
+                Charge = 1, Move = move, SpecialCharge = 0,
+                TiltDirection = Vector3.new(0, 1, 0), BallId = sid,
+                MoveDirection = moveDir or Vector3.new(0, 0, 0), Key = key,
+                From = "Client", LookVector = look,
+                Timestamp = Workspace:GetServerTimeNow(), ClientCanRunSpecial = false,
+            })
+        end
+        if jumping then task.delay(0.2, send) else send() end
         st.lastHit = os.clock()
         st.text = move .. " ->bola " .. tostring(sid)
         return true
@@ -322,6 +335,14 @@ do
         local bp = ball.Position
         local land = F.predGet and F.predGet()
         local target = land or bp
+        -- so joga no proprio lado da quadra (lado = o de onde entrou, em relacao ao centro)
+        local ax = unit(st.home - center)
+        local function mySide(p) return flat(p - center):Dot(ax) > 0 end
+        if not (mySide(target) and mySide(bp)) then
+            hum:MoveTo(Vector3.new(st.home.X, hrp.Position.Y, st.home.Z))
+            st.text = "bola do outro lado, esperando"
+            return
+        end
         local dz = flat(target - st.home).Magnitude
         if dz <= CFG.zone then
             hum:MoveTo(Vector3.new(target.X, hrp.Position.Y, target.Z))
@@ -354,7 +375,6 @@ do
         local move, look, jumping = "Bump", m and unit(m.Position - hrp.Position) or toTarget, false
         if h > 6.5 then
             move, look, jumping = "Spike", toTarget, true   -- ataque no espaco livre do outro time
-            pcall(function() hum:ChangeState(Enum.HumanoidStateType.Jumping) end)
         elseif h > 3 then
             move = "Set"
         end
