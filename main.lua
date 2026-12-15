@@ -4,7 +4,7 @@
     ║   Interface preto/roxo · avatar 3D girando   ║
     ╚══════════════════════════════════════════════╝
     Somente interface (sem funções de jogo).
-    Abas: Início · Scripts · Config · Jogo · Loja
+    Abas: Início · Combate · Config · Jogo · Loja
     Botões: ✕ fecha · □ maximiza
 ]]
 
@@ -671,7 +671,11 @@ local function makeSlider(parent, y, label, minVal, maxVal, default, onChange)
         local a = (value - minVal) / (maxVal - minVal)
         fill.Size = UDim2.new(a, 0, 1, 0)
         knob.Position = UDim2.new(a, 0, 0.5, 0)
-        valueLbl.Text = string.format("%.2f", value)
+        if math.abs(value - math.floor(value)) < 0.001 then
+            valueLbl.Text = string.format("%d", value)
+        else
+            valueLbl.Text = string.format("%.2f", value)
+        end
         if not silent and onChange then onChange(value) end
     end
     setValue(default, true)
@@ -852,23 +856,156 @@ new("TextLabel", {
 card(pInicio, 142, 64, "Executor", "Arceus X · mobile", "OK")
 card(pInicio, 216, 64, "Tema", "preto & roxo", "UI")
 
--- SCRIPTS ------------------------------------------------------------
-local pScripts = makePage("scripts")
-pageHeader(pScripts, "Scripts", "módulos do hub")
+-- COMBATE ------------------------------------------------------------
+local pCombate = makePage("combate")
+pageHeader(pCombate, "Combate", "hitbox expansível da bola")
 
-makeToggle(pScripts, 46, "Auto Spike", false, function() end)
-makeToggle(pScripts, 104, "ESP Jogadores", false, function() end)
-makeToggle(pScripts, 162, "Auto Farm", false, function() end)
+local hubAlive = true
+local hitbox = { on = false, size = 12, saved = {}, ball = nil }
+
+------------------------------------------------------------------------
+-- HITBOX DA BOLA  (expande só a bola, nunca o personagem)
+------------------------------------------------------------------------
+local function isBallPart(part)
+    if not part or not part:IsA("BasePart") then return false end
+    local n = string.lower(part.Name)
+    if not (string.find(n, "ball", 1, true)
+        or string.find(n, "volley", 1, true)
+        or string.find(n, "bola", 1, true)) then
+        return false
+    end
+    -- nunca pega parte de personagem
+    local m = part:FindFirstAncestorOfClass("Model")
+    while m do
+        if Players:GetPlayerFromCharacter(m) then return false end
+        local parent = m.Parent
+        m = parent and parent:FindFirstAncestorOfClass("Model") or nil
+    end
+    return true
+end
+
+local function findBall()
+    for _, d in ipairs(Workspace:GetDescendants()) do
+        if d:IsA("BasePart") and isBallPart(d) then
+            return d
+        end
+    end
+    return nil
+end
+
+local function restoreHitbox()
+    for part, size in pairs(hitbox.saved) do
+        if part and part.Parent then
+            pcall(function() part.Size = size end)
+        end
+    end
+    hitbox.saved = {}
+    hitbox.ball = nil
+end
+
+local function applyHitbox()
+    local ball = hitbox.ball
+    if not (ball and ball.Parent and isBallPart(ball)) then
+        ball = findBall()
+    end
+    hitbox.ball = ball
+    if not ball then return end
+    if hitbox.saved[ball] == nil then
+        hitbox.saved[ball] = ball.Size
+    end
+    local base = hitbox.saved[ball]
+    local v = math.max(hitbox.size, base.X, base.Y, base.Z)
+    if math.abs(ball.Size.X - v) > 0.05 then
+        pcall(function()
+            ball.Size = Vector3.new(v, v, v)
+        end)
+    end
+end
+
+-- status da hitbox
+local statusRow = new("Frame", {
+    Size = UDim2.new(1, 0, 0, 44),
+    Position = UDim2.new(0, 0, 0, 176),
+    BackgroundColor3 = C.item,
+    BorderSizePixel = 0,
+}, pCombate)
+corner(statusRow, UDim.new(0, 10))
+border(statusRow, C.stroke)
+
+local statusDot = new("Frame", {
+    Size = UDim2.new(0, 8, 0, 8),
+    Position = UDim2.new(0, 15, 0.5, 0),
+    AnchorPoint = Vector2.new(0, 0.5),
+    BackgroundColor3 = C.muted,
+    BorderSizePixel = 0,
+}, statusRow)
+corner(statusDot, UDim.new(1, 0))
+
+local statusLbl = new("TextLabel", {
+    Size = UDim2.new(1, -40, 1, 0),
+    Position = UDim2.new(0, 30, 0, 0),
+    BackgroundTransparency = 1,
+    Font = FONT_M,
+    Text = "hitbox desativada",
+    TextSize = 11,
+    TextColor3 = C.muted,
+    TextXAlignment = Enum.TextXAlignment.Left,
+}, statusRow)
+
+local function refreshStatus()
+    if not hitbox.on then
+        statusDot.BackgroundColor3 = C.muted
+        statusLbl.TextColor3 = C.muted
+        statusLbl.Text = "hitbox desativada"
+    elseif hitbox.ball then
+        statusDot.BackgroundColor3 = C.green
+        statusLbl.TextColor3 = C.green
+        statusLbl.Text = "bola: " .. hitbox.ball.Name .. " · " .. tostring(math.floor(hitbox.size)) .. " studs"
+    else
+        statusDot.BackgroundColor3 = C.purple2
+        statusLbl.TextColor3 = C.purple2
+        statusLbl.Text = "procurando a bola..."
+    end
+end
+
+makeToggle(pCombate, 46, "Expandir hitbox da bola", false, function(on)
+    hitbox.on = on
+    if not on then
+        restoreHitbox()
+    else
+        applyHitbox()
+    end
+    refreshStatus()
+end)
+
+makeSlider(pCombate, 104, "Tamanho da hitbox (studs)", 1, 60, 12, function(v)
+    hitbox.size = v
+    if hitbox.on then
+        applyHitbox()
+        refreshStatus()
+    end
+end)
+
 new("TextLabel", {
     Size = UDim2.new(1, 0, 0, 16),
-    Position = UDim2.new(0, 4, 0, 218),
+    Position = UDim2.new(0, 4, 0, 234),
     BackgroundTransparency = 1,
     Font = FONT,
-    Text = "somente visual · nenhuma função ativa",
+    Text = "expande apenas a bola · personagem fica intacto",
     TextSize = 10,
     TextColor3 = C.muted,
     TextXAlignment = Enum.TextXAlignment.Left,
-}, pScripts)
+}, pCombate)
+
+task.spawn(function()
+    while hubAlive do
+        if hitbox.on then
+            applyHitbox()
+            refreshStatus()
+        end
+        task.wait(0.4)
+    end
+end)
 
 -- CONFIG -------------------------------------------------------------
 local pConfig = makePage("config")
@@ -904,7 +1041,7 @@ card(pLoja, 194, 64, "Discord", "discord.gg/R4A3E3qes", "JOIN")
 ------------------------------------------------------------------------
 local TABS = {
     { key = "inicio",  icon = "file-text",       glyph = "▤" },
-    { key = "scripts", icon = "mouse-pointer-2", glyph = "➤" },
+    { key = "combate", icon = "swords", glyph = "⚔" },
     { key = "config",  icon = "settings",        glyph = "⚙" },
     { key = "jogo",    icon = "gamepad-2",       glyph = "▭" },
     { key = "loja",    icon = "shopping-cart",   glyph = "▦" },
@@ -1122,6 +1259,8 @@ float.TouchTap:Connect(reopen)
 -- UNLOAD
 ------------------------------------------------------------------------
 local function Unload()
+    hubAlive = false
+    restoreHitbox()
     for _, c in ipairs(conns) do
         pcall(function() c:Disconnect() end)
     end
