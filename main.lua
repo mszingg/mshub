@@ -2051,37 +2051,63 @@ do
                     LightInfluence = 0,
                     Adornee = pad,
                 }, pad)
-                local function circle(withStroke)
+                local function circle(thick)
                     local f = new("Frame", {
                         AnchorPoint = Vector2.new(0.5, 0.5),
                         Position = UDim2.new(0.5, 0, 0.5, 0),
                         Size = UDim2.new(0, 0, 0, 0),
-                        BackgroundTransparency = withStroke and 1 or 0.8,
+                        BackgroundTransparency = 1,
                         BorderSizePixel = 0,
                     }, sg)
                     new("UICorner", { CornerRadius = UDim.new(0.5, 0) }, f)
-                    local st = nil
-                    if withStroke then
-                        st = new("UIStroke", { Thickness = 8, Transparency = 1 }, f)
-                    end
+                    local st = new("UIStroke", { Thickness = thick, Transparency = 1 }, f)
                     return { frame = f, stroke = st }
                 end
-                padFx = { fill = circle(false), rings = { circle(true), circle(true), circle(true) } }
+                padFx = {
+                    glow = circle(26), core = circle(10),
+                    rings = { circle(14), circle(14) }, shards = {},
+                }
+                for i = 1, 9 do
+                    local f = new("Frame", {
+                        AnchorPoint = Vector2.new(0.5, 0.5),
+                        Position = UDim2.new(0.5, 0, 0.5, 0),
+                        Size = UDim2.new(0, 16, 0, 5),
+                        BackgroundColor3 = Color3.new(1, 1, 1),
+                        BackgroundTransparency = 1,
+                        BorderSizePixel = 0,
+                    }, sg)
+                    padFx.shards[i] = { frame = f, ang = (i / 9) * math.pi * 2 + (i % 2) * 0.35, spd = 0.75 + (i % 3) * 0.18 }
+                end
             end
             local t = nowMs() / 1000
             local col = hitbox.color
-            padFx.fill.frame.BackgroundColor3 = col
-            local breathe = 0.5 + 0.5 * math.sin(t * 4)
-            local fs = 512 * (0.22 + 0.04 * breathe)
-            padFx.fill.frame.Size = UDim2.new(0, fs, 0, fs)
-            padFx.fill.frame.BackgroundTransparency = 0.78 + 0.1 * breathe
+            local hot = col:Lerp(Color3.new(1, 1, 1), 0.55)       -- nucleo mais claro (brilho)
+            local pulse = 0.5 + 0.5 * math.sin(t * 7)
+            -- anel fixo no centro + brilho suave em volta
+            local cs = 512 * (0.2 + 0.015 * pulse)
+            padFx.core.frame.Size = UDim2.new(0, cs, 0, cs)
+            padFx.core.stroke.Color = hot
+            padFx.core.stroke.Transparency = 0.1
+            padFx.glow.frame.Size = UDim2.new(0, cs * 1.12, 0, cs * 1.12)
+            padFx.glow.stroke.Color = col
+            padFx.glow.stroke.Transparency = 0.78 + 0.1 * pulse
+            -- aneis grandes: nascem pequenos, abrem rapido e somem (ciclo ~0.6s)
             for i, r in ipairs(padFx.rings) do
-                local ph = (t * 0.9 + (i - 1) / 3) % 1          -- 0 -> 1: anel nasce e se abre
-                local sz = 512 * (0.12 + 0.88 * ph)
+                local ph = (t / 0.6 + (i - 1) / 2) % 1
+                local e = 1 - (1 - ph) ^ 2                          -- abre rapido no inicio
+                local sz = 512 * (0.2 + 0.8 * e)
                 r.frame.Size = UDim2.new(0, sz, 0, sz)
-                r.stroke.Color = col
-                r.stroke.Thickness = 3 + 9 * (1 - ph)
-                r.stroke.Transparency = 0.35 + 0.65 * ph         -- some conforme abre
+                r.stroke.Color = col:Lerp(Color3.new(1, 1, 1), 0.25 * (1 - ph))
+                r.stroke.Thickness = 4 + 12 * (1 - ph)
+                r.stroke.Transparency = 0.15 + 0.85 * ph ^ 1.4
+            end
+            -- estilhacos brancos saindo do centro (renascem a cada ciclo)
+            local sp = (t / 0.6) % 1
+            for _, sh in ipairs(padFx.shards) do
+                local d = 512 * (0.05 + 0.4 * sp * sh.spd)
+                sh.frame.Position = UDim2.new(0.5, math.cos(sh.ang) * d, 0.5, math.sin(sh.ang) * d)
+                sh.frame.Rotation = math.deg(sh.ang) + 40 * sp
+                sh.frame.BackgroundTransparency = 0.1 + 0.9 * sp ^ 1.5
             end
             pad.CFrame = CFrame.new(pred.land + Vector3.new(0, 0.08, 0))
         elseif pad then
