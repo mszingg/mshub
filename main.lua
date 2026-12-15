@@ -230,7 +230,7 @@ local float = new("TextButton", {
     AutoButtonColor = false,
     Visible = true,
 }, screen)
-corner(float, UDim.new(0, 12))
+corner(float, UDim.new(0, 3))
 new("UIStroke", { Color = C.purple, Thickness = 1.5, Transparency = 0.2 }, float)
 do
     local img = new("ImageLabel", {
