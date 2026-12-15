@@ -129,6 +129,41 @@ do
 end
 
 ------------------------------------------------------------------------
+-- BOTÃO FLUTUANTE (reabrir a interface)
+------------------------------------------------------------------------
+local float = new("TextButton", {
+    Size = UDim2.new(0, 54, 0, 54),
+    Position = UDim2.new(1, -78, 1, -100),
+    BackgroundColor3 = C.bg,
+    BorderSizePixel = 0,
+    Text = "",
+    AutoButtonColor = false,
+    Visible = false,
+}, screen)
+corner(float, UDim.new(1, 0))
+new("UIStroke", { Color = C.purple, Thickness = 1, Transparency = 0.3 }, float)
+new("TextLabel", {
+    Size = UDim2.new(1, 0, 1, 0),
+    BackgroundTransparency = 1,
+    Font = FONT_B,
+    Text = "BH",
+    TextSize = 17,
+    TextColor3 = C.text,
+}, float)
+
+-- evita que clicar num botão do topo arraste a janela
+local uiPressed = false
+local function guardButton(btn)
+    btn.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+            uiPressed = true
+            task.delay(0.4, function() uiPressed = false end)
+        end
+    end)
+end
+
+------------------------------------------------------------------------
 -- HEADER
 ------------------------------------------------------------------------
 local header = new("Frame", {
@@ -993,7 +1028,7 @@ local dragging, startInput, startPos = false, nil, nil
 header.InputBegan:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.MouseButton1
     or input.UserInputType == Enum.UserInputType.Touch then
-        if overButton(input.Position) then return end
+        if uiPressed or overButton(input.Position) then return end
         dragging = true
         startInput = input.Position
         startPos = main.Position
@@ -1027,6 +1062,59 @@ end
 sqBtn.MouseButton1Click:Connect(toggleMax)
 sqBtn.TouchTap:Connect(toggleMax)
 
+guardButton(xBtn)
+guardButton(sqBtn)
+
+-- ✕ fecha a janela e deixa o botão flutuante
+local function closeToFloat()
+    main.Visible = false
+    float.Visible = true
+end
+xBtn.MouseButton1Click:Connect(closeToFloat)
+xBtn.TouchTap:Connect(closeToFloat)
+
+------------------------------------------------------------------------
+-- BOTÃO FLUTUANTE: arrastar e reabrir
+------------------------------------------------------------------------
+local floatDrag, floatMoved = false, false
+local floatStartPos, floatStartInput = nil, nil
+
+float.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1
+    or input.UserInputType == Enum.UserInputType.Touch then
+        floatDrag = true
+        floatMoved = false
+        floatStartInput = input.Position
+        floatStartPos = float.Position
+        input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then
+                floatDrag = false
+            end
+        end)
+    end
+end)
+
+bind(UserInputService.InputChanged, function(input)
+    if not floatDrag then return end
+    if input.UserInputType == Enum.UserInputType.MouseMovement
+    or input.UserInputType == Enum.UserInputType.Touch then
+        local d = input.Position - floatStartInput
+        if d.Magnitude > 6 then floatMoved = true end
+        float.Position = UDim2.new(
+            floatStartPos.X.Scale, floatStartPos.X.Offset + d.X,
+            floatStartPos.Y.Scale, floatStartPos.Y.Offset + d.Y
+        )
+    end
+end)
+
+local function reopen()
+    if floatMoved then return end
+    main.Visible = true
+    float.Visible = false
+end
+float.MouseButton1Click:Connect(reopen)
+float.TouchTap:Connect(reopen)
+
 ------------------------------------------------------------------------
 -- UNLOAD
 ------------------------------------------------------------------------
@@ -1040,8 +1128,9 @@ local function Unload()
     GENV.BlackHub = nil
 end
 
-xBtn.MouseButton1Click:Connect(Unload)
-xBtn.TouchTap:Connect(Unload)
-GENV.BlackHub = { Unload = Unload }
+GENV.BlackHub = { Unload = Unload, Show = function()
+    main.Visible = true
+    float.Visible = false
+end }
 
 print("[BLACK HUB] interface carregada")
