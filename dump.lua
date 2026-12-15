@@ -15,6 +15,9 @@ local LP = Players.LocalPlayer
 -- se quiser testar redimensionar a bola de verdade, deixa true
 local TEST_RESIZE = true
 
+-- true = despeja TODAS as partes do mapa (arquivo fica enorme)
+local DUMP_ALL_PARTS = false
+
 local out = {}
 local function w(s) out[#out + 1] = s end
 
@@ -210,6 +213,24 @@ if best then
     end
 else
     w("NENHUMA parte candidata. manda esse dump mesmo assim.")
+end
+
+------------------------------------------------------------------------
+-- 6) todas as partes (opcional)
+------------------------------------------------------------------------
+if DUMP_ALL_PARTS then
+    w("### 6. TODAS AS PARTES DO WORKSPACE")
+    local total = 0
+    for _, d in ipairs(Workspace:GetDescendants()) do
+        if d:IsA("BasePart") then
+            total = total + 1
+            if total <= 5000 then
+                w(partLine(d))
+            end
+        end
+    end
+    w("total de partes: " .. total)
+    w("")
 end
 
 w("")
