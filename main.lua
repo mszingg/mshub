@@ -75,6 +75,21 @@ local function border(o, col, th, trans)
     }, o)
 end
 
+-- clique unico: evita MouseButton1Click + TouchTap dispararem juntos (toggle "nao muda")
+local function onClick(obj, fn)
+    local last = 0
+    local function fire(...)
+        local now = os.clock()
+        if now - last < 0.3 then return end
+        last = now
+        fn(...)
+    end
+    obj.MouseButton1Click:Connect(fire)
+    if obj.TouchTap then
+        obj.TouchTap:Connect(fire)
+    end
+end
+
 local function guiParent()
     if gethui then
         local ok, h = pcall(gethui)
@@ -595,11 +610,7 @@ local function makeToggle(parent, y, label, default, onChange, rowH)
         BackgroundTransparency = 1,
         Text = "",
     }, row)
-    btn.MouseButton1Click:Connect(function()
-        state = not state
-        apply()
-    end)
-    btn.TouchTap:Connect(function()
+    onClick(btn, function()
         state = not state
         apply()
     end)
@@ -1291,8 +1302,7 @@ for i, t in ipairs(TABS) do
     local slot = makeIcon(btn, t.icon, t.glyph, C.muted)
     tabButtons[#tabButtons + 1] = { btn = btn, slot = slot, bar = bar, key = t.key }
 
-    btn.MouseButton1Click:Connect(function() selectTab(t.key) end)
-    btn.TouchTap:Connect(function() selectTab(t.key) end)
+    onClick(btn, function() selectTab(t.key) end)
 end
 selectTab("inicio")
 
@@ -1381,8 +1391,7 @@ local function toggleMax()
     main.Size = maxed and MAX_SIZE or NORMAL_SIZE
     fitScale()
 end
-sqBtn.MouseButton1Click:Connect(toggleMax)
-sqBtn.TouchTap:Connect(toggleMax)
+onClick(sqBtn, toggleMax)
 
 guardButton(xBtn)
 guardButton(sqBtn)
@@ -1392,8 +1401,7 @@ local function closeToFloat()
     main.Visible = false
     float.Visible = true
 end
-xBtn.MouseButton1Click:Connect(closeToFloat)
-xBtn.TouchTap:Connect(closeToFloat)
+onClick(xBtn, closeToFloat)
 
 ------------------------------------------------------------------------
 -- BOTÃO FLUTUANTE: arrastar e reabrir
@@ -1434,8 +1442,7 @@ local function reopen()
     main.Visible = true
     float.Visible = false
 end
-float.MouseButton1Click:Connect(reopen)
-float.TouchTap:Connect(reopen)
+onClick(float, reopen)
 
 ------------------------------------------------------------------------
 -- UNLOAD
