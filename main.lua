@@ -1861,11 +1861,314 @@ end
 onClick(float, reopen)
 
 ------------------------------------------------------------------------
+-- ESP: HEADLINE + BALL PREDICTOR  (tudo em do...end: limite de locals)
+------------------------------------------------------------------------
+do
+    local ReplicatedStorage = game:GetService("ReplicatedStorage")
+    local CollectionService = game:GetService("CollectionService")
+
+    -- CONFIG (valores do jogo, lidos de Configuration.Game.Physics no dump de 15/12;
+    -- se o require funcionar, usa os valores ao vivo)
+    local PHYS = { gravity = 17, radius = 1.2835, bounce = 0.9, friction = 0.7 }
+    pcall(function()
+        local p = require(ReplicatedStorage.Configuration.Game).Physics
+        PHYS.gravity = tonumber(p.Gravity) or PHYS.gravity
+        PHYS.radius = tonumber(p.Radius) or PHYS.radius
+        PHYS.bounce = tonumber(p.Bounciness) or PHYS.bounce
+        PHYS.friction = tonumber(p.Friction) or PHYS.friction
+    end)
+    local SIM = { step = 0.08, maxT = 3.6, hz = 12, maxBounces = 3, minSpeed = 3 }
+
+    local esp = { head = false, pred = false, thick = 3, range = 60 }
+    local drawingOk = pcall(function()
+        local l = Drawing.new("Line")
+        l:Remove()
+    end)
+
+    local headLines, predLines = {}, {}
+    local pad = nil
+    local pred = { pts = {}, land = nil, lastSim = 0, lastPos = nil, lastT = 0, vel = Vector3.new(0, 0, 0), lastBall = nil }
+
+    local function newLine(thick, col)
+        if not drawingOk then return nil end
+        local ok, l = pcall(function() return Drawing.new("Line") end)
+        if not ok or not l then
+            drawingOk = false
+            return nil
+        end
+        l.Thickness = thick
+        l.Color = col
+        l.Transparency = 0.9
+        l.Visible = false
+        return l
+    end
+
+    local function hideAll(t)
+        for _, l in pairs(t) do
+            pcall(function() l.Visible = false end)
+        end
+    end
+
+    -- projeta um segmento 3D na tela cortando a parte atras da camera
+    local function toScreen(cam, a, b)
+        local cf = cam.CFrame
+        local da = -cf:PointToObjectSpace(a).Z
+        local db = -cf:PointToObjectSpace(b).Z
+        local NEAR = 0.1
+        if da < NEAR and db < NEAR then return nil end
+        if da < NEAR then
+            a = a + (b - a) * ((NEAR - da) / (db - da))
+        elseif db < NEAR then
+            b = b + (a - b) * ((NEAR - db) / (da - db))
+        end
+        local sa = cam:WorldToViewportPoint(a)
+        local sb = cam:WorldToViewportPoint(b)
+        return Vector2.new(sa.X, sa.Y), Vector2.new(sb.X, sb.Y)
+    end
+
+    local function excludeList()
+        local f = {}
+        for _, plr in ipairs(Players:GetPlayers()) do
+            if plr.Character then f[#f + 1] = plr.Character end
+        end
+        local fx = Workspace:FindFirstChild("Effects")
+        if fx then f[#f + 1] = fx end
+        local b = ballRef
+        if b and b.Parent then
+            f[#f + 1] = (b.Parent ~= Workspace) and b.Parent or b
+        end
+        return f
+    end
+
+    ------------------------------------------------------------------
+    -- HEADLINE: linha da cabeca ate onde ela aponta (para na 1a parede)
+    ------------------------------------------------------------------
+    local headParams = RaycastParams.new()
+    headParams.FilterType = Enum.RaycastFilterType.Exclude
+    headParams.IgnoreWater = true
+
+    local function updateHead(cam)
+        pcall(function() headParams.FilterDescendantsInstances = excludeList() end)
+        for _, plr in ipairs(Players:GetPlayers()) do
+            if plr ~= LP then
+                local ch = plr.Character
+                local head = ch and ch:FindFirstChild("Head")
+                local line = headLines[plr]
+                local shown = false
+                if head and head:IsA("BasePart") then
+                    local o = head.Position
+                    local d = head.CFrame.LookVector
+                    local hit = Workspace:Raycast(o, d * esp.range, headParams)
+                    local e = hit and hit.Position or (o + d * esp.range)
+                    local a, b = toScreen(cam, o, e)
+                    if a then
+                        if not line then
+                            line = newLine(esp.thick, C.purple2)
+                            headLines[plr] = line
+                        end
+                        if line then
+                            line.Thickness = esp.thick
+                            line.From = a
+                            line.To = b
+                            line.Visible = true
+                            shown = true
+                        end
+                    end
+                end
+                if line and not shown then line.Visible = false end
+            end
+        end
+    end
+
+    ------------------------------------------------------------------
+    -- BALL PREDICTOR: mesma fisica do jogo (gravidade, quique, atrito)
+    ------------------------------------------------------------------
+    local function simulate(pos, vel)
+        local f = excludeList()
+        for _, inst in ipairs(CollectionService:GetTagged("BallNoCollide")) do
+            f[#f + 1] = inst
+        end
+        local sp = RaycastParams.new()
+        sp.FilterType = Enum.RaycastFilterType.Exclude
+        sp.IgnoreWater = true
+        pcall(function() sp.FilterDescendantsInstances = f end)
+
+        local pts, land, bounces, t = { pos }, nil, 0, 0
+        while t < SIM.maxT and bounces <= SIM.maxBounces do
+            vel = vel - Vector3.new(0, PHYS.gravity * SIM.step, 0)
+            local stepv = vel * SIM.step
+            local okc, hit = pcall(function()
+                return Workspace:Spherecast(pos, PHYS.radius, stepv, sp)
+            end)
+            if not okc then hit = Workspace:Raycast(pos, stepv, sp) end
+            if hit then
+                local center = pos + stepv.Unit * hit.Distance
+                local n = hit.Normal
+                pts[#pts + 1] = center
+                if n.Y > 0.7 then
+                    land = hit.Position
+                    break
+                end
+                bounces = bounces + 1
+                vel = (vel - n * (2 * vel:Dot(n))) * (PHYS.bounce * PHYS.friction)
+                pos = center + n * 0.05
+            else
+                pos = pos + stepv
+                pts[#pts + 1] = pos
+            end
+            t = t + SIM.step
+        end
+        return pts, land
+    end
+    UIX.espSim = simulate   -- usado nos testes
+
+    local function hidePred()
+        hideAll(predLines)
+        if pad then
+            pcall(function() pad:Destroy() end)
+            pad = nil
+        end
+    end
+
+    local function updatePred(cam)
+        local ball = getBall()
+        if not ball or not ball.Parent or inCharacter(ball) then
+            hidePred()
+            return
+        end
+        local now = os.clock()
+        local pos = ball.Position
+        if pred.lastBall ~= ball or not pred.lastPos or now - pred.lastT > 0.25 then
+            pred.vel = ball.AssemblyLinearVelocity
+            pred.lastBall = ball
+        else
+            local dt = now - pred.lastT
+            if dt > 0 then
+                pred.vel = pred.vel:Lerp((pos - pred.lastPos) / dt, 0.35)
+            end
+        end
+        pred.lastPos, pred.lastT = pos, now
+
+        if pred.vel.Magnitude < SIM.minSpeed then
+            hidePred()
+            return
+        end
+
+        if now - pred.lastSim > 1 / SIM.hz then
+            pred.lastSim = now
+            pred.pts, pred.land = simulate(pos, pred.vel)
+        end
+
+        local pts = pred.pts
+        for i = 1, #pts - 1 do
+            local line = predLines[i]
+            if not line then
+                line = newLine(2, C.purple2)
+                predLines[i] = line
+            end
+            if line then
+                local a, b = toScreen(cam, pts[i], pts[i + 1])
+                if a then
+                    line.From = a
+                    line.To = b
+                    line.Visible = true
+                else
+                    line.Visible = false
+                end
+            end
+        end
+        for i = #pts, #predLines do
+            if predLines[i] then predLines[i].Visible = false end
+        end
+
+        if pred.land then
+            if not (pad and pad.Parent) then
+                pad = new("Part", {
+                    Name = "FusionPredictPad",
+                    Anchored = true,
+                    CanCollide = false,
+                    CanQuery = false,
+                    CanTouch = false,
+                    CastShadow = false,
+                    Material = Enum.Material.Neon,
+                    Shape = Enum.PartType.Cylinder,
+                    Size = Vector3.new(0.15, 6, 6),
+                    Parent = Workspace,
+                })
+            end
+            pad.Color = hitbox.color
+            pad.Transparency = 0.3 + 0.12 * math.abs(math.sin(nowMs() / 300))
+            pad.CFrame = CFrame.new(pred.land + Vector3.new(0, 0.1, 0)) * CFrame.Angles(0, 0, math.pi / 2)
+        elseif pad then
+            pcall(function() pad:Destroy() end)
+            pad = nil
+        end
+    end
+
+    ------------------------------------------------------------------
+    -- loop + UI + limpeza
+    ------------------------------------------------------------------
+    local headWasOn = false
+    bind(RunService.RenderStepped, function()
+        if not hubAlive then return end
+        local cam = Workspace.CurrentCamera
+        if not cam then return end
+        if esp.head then
+            headWasOn = true
+            local ok = pcall(updateHead, cam)
+            if not ok then hideAll(headLines) end
+        elseif headWasOn then
+            headWasOn = false
+            hideAll(headLines)
+        end
+        if esp.pred then
+            local ok = pcall(updatePred, cam)
+            if not ok then hidePred() end
+        end
+    end)
+
+    bind(Players.PlayerRemoving, function(plr)
+        local l = headLines[plr]
+        if l then
+            pcall(function() l:Remove() end)
+            headLines[plr] = nil
+        end
+    end)
+
+    local espList = makeList(pages.esp, 0)
+    makeToggle(espList, 0, "Headline", false, function(on)
+        esp.head = on
+        if not on then hideAll(headLines) end
+    end)
+    makeSlider(espList, 1, "Espessura", 1, 8, esp.thick, function(v)
+        esp.thick = v
+    end, 1, "", nil, "px")
+    makeSlider(espList, 2, "Alcance", 20, 150, esp.range, function(v)
+        esp.range = v
+    end, 5, "", nil, "studs")
+    makeToggle(espList, 3, "Ball predictor", false, function(on)
+        esp.pred = on
+        if not on then hidePred() end
+    end)
+
+    UIX.espCleanup = function()
+        for _, l in pairs(headLines) do pcall(function() l:Remove() end) end
+        for _, l in pairs(predLines) do pcall(function() l:Remove() end) end
+        headLines, predLines = {}, {}
+        if pad then
+            pcall(function() pad:Destroy() end)
+            pad = nil
+        end
+    end
+end
+
+------------------------------------------------------------------------
 -- UNLOAD
 ------------------------------------------------------------------------
 local function Unload()
     hubAlive = false
     restoreHitbox()
+    if UIX.espCleanup then pcall(UIX.espCleanup) end
     for _, c in ipairs(conns) do
         pcall(function() c:Disconnect() end)
     end
