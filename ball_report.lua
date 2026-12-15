@@ -25,7 +25,11 @@ screen.Name = "FusionBallReport"
 screen.ResetOnSpawn = false
 screen.IgnoreGuiInset = true
 screen.DisplayOrder = 99999
-screen.Parent = guiParent()
+local parent = guiParent()
+local okParent = pcall(function() screen.Parent = parent end)
+if not okParent or not screen.Parent then
+    pcall(function() screen.Parent = LP:WaitForChild("PlayerGui") end)
+end
 
 local frame = Instance.new("Frame")
 frame.Size = UDim2.new(0, 640, 0, 430)
@@ -106,28 +110,61 @@ local function fullPath(obj)
     for i = #parts, 1, -1 do
         inv[#inv + 1] = parts[i]
     end
-    table.concat(inv, "/")
     return table.concat(inv, "/")
 end
 
-local BALL_WORDS = { "ball", "volley", "bola", "sphere", "esfera", "vball" }
+local BALL_WORDS = {
+    "ball", "volley", "voley", "volei", "bola", "pelota",
+    "sphere", "esfera", "vball",
+}
+local BAD_WORDS = {
+    "spawn", "particle", "effect", "trigger", "zone", "marker",
+    "goal", "decor", "fusion", "camera", "sound", "beam", "logo",
+}
 
-local function hasBallWord(name)
+local function hasWord(name, words)
     local n = string.lower(tostring(name or ""))
-    for _, word in ipairs(BALL_WORDS) do
+    for _, word in ipairs(words) do
         if string.find(n, word, 1, true) then return true end
     end
     return false
 end
 
+local function hasBallWord(name)
+    return hasWord(name, BALL_WORDS) and not hasWord(name, BAD_WORDS)
+end
+
 local function inCharacter(part)
-    local m = part:FindFirstAncestorOfClass("Model")
-    while m do
-        if Players:GetPlayerFromCharacter(m) then return true end
-        local p = m.Parent
-        m = p and p:FindFirstAncestorOfClass("Model") or nil
-    end
-    return false
+    local ok, res = pcall(function()
+        local m = part:FindFirstAncestorOfClass("Model")
+        while m do
+            if Players:GetPlayerFromCharacter(m) then return true end
+            if m:FindFirstChildOfClass("Humanoid") then return true end
+            local p = m.Parent
+            m = p and p:FindFirstAncestorOfClass("Model") or nil
+        end
+        return false
+    end)
+    if not ok then return true end
+    return res == true
+end
+
+local function meshText(d)
+    local ok, res = pcall(function()
+        if d:IsA("MeshPart") then return tostring(d.MeshId) end
+        local sm = d:FindFirstChildOfClass("SpecialMesh")
+        if sm then return tostring(sm.MeshId) end
+        return "no"
+    end)
+    return ok and res or "?"
+end
+
+local function shapeText(d)
+    local ok, res = pcall(function()
+        if d.ClassName == "Part" then return tostring(d.Shape.Name) end
+        return d.ClassName
+    end)
+    return ok and res or "?"
 end
 
 local report = {}
@@ -172,6 +209,9 @@ local function scan()
         local loc = "   " .. fullPath(d)
         addLine(loc, Color3.fromRGB(150, 142, 168))
         report[#report + 1] = loc
+        local info = "   shape=" .. shapeText(d) .. " | mesh=" .. meshText(d)
+        addLine(info, Color3.fromRGB(120, 110, 145))
+        report[#report + 1] = info
     end
 
     addLine("--- SOLTAS PEQUENAS ---", Color3.fromRGB(150, 142, 168))
@@ -188,6 +228,9 @@ local function scan()
         local loc = "   " .. fullPath(d)
         addLine(loc, Color3.fromRGB(150, 142, 168))
         report[#report + 1] = loc
+        local info = "   shape=" .. shapeText(d) .. " | mesh=" .. meshText(d)
+        addLine(info, Color3.fromRGB(120, 110, 145))
+        report[#report + 1] = info
     end
 
     local best = named[1] or (small[1] and small[1].part)

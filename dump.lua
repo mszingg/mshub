@@ -44,8 +44,14 @@ local function path(obj)
     return "?"
 end
 
-local BALL_WORDS = { "ball", "volley", "bola", "sphere", "esfera", "vball" }
-local BAD_WORDS = { "spawn", "particle", "effect", "trigger", "zone", "marker", "goal", "decor" }
+local BALL_WORDS = {
+    "ball", "volley", "voley", "volei", "bola", "pelota",
+    "sphere", "esfera", "vball",
+}
+local BAD_WORDS = {
+    "spawn", "particle", "effect", "trigger", "zone", "marker",
+    "goal", "decor", "fusion", "camera", "sound", "beam", "logo",
+}
 
 local function hasWord(name, words)
     local n = string.lower(tostring(name or ""))
@@ -60,11 +66,17 @@ local function inCharacter(part)
         local m = part:FindFirstAncestorOfClass("Model")
         while m do
             if Players:GetPlayerFromCharacter(m) then return true end
+            if m:FindFirstChildOfClass("Humanoid") then return true end
             local p = m.Parent
             m = p and p:FindFirstAncestorOfClass("Model") or nil
         end
         return false
     end, false)
+end
+
+local function isSphere(part)
+    if part.ClassName ~= "Part" then return false end
+    return safe(function() return part.Shape == Enum.PartType.Ball end, false)
 end
 
 local function meshInfo(d)
@@ -100,7 +112,13 @@ local function ballScore(part)
     if safe(function() return part.AssemblyLinearVelocity.Magnitude end, 0) > 0.5 then
         score = score + 4
     end
-    if part:IsA("MeshPart") then score = score + 1 end
+    if safe(function() return part:IsA("MeshPart") end, false) then
+        score = score + 1
+    end
+    if isSphere(part) then score = score + 3 end
+    if safe(function() return part.CanCollide end, true) == false then
+        score = score - 2
+    end
     return score
 end
 
@@ -120,6 +138,8 @@ local function isBallCandidate(part)
 
     local mesh = string.lower(meshInfo(part))
     if string.find(mesh, "ball", 1, true) then return true end
+
+    if isSphere(part) then return true end
 
     return safe(function()
         local a = part.Parent
@@ -170,7 +190,8 @@ local buildOk, buildErr = pcall(function()
     --------------------------------------------------------------------
     w("### 2. PARTES PEQUENAS NAO-ANCORADAS")
     for _, d in ipairs(Workspace:GetDescendants()) do
-        if d:IsA("BasePart") and not inCharacter(d) then
+        if d:IsA("BasePart") and not inCharacter(d)
+            and not hasWord(safe(function() return d.Name end, ""), BAD_WORDS) then
             local anch = safe(function() return d.Anchored end, true)
             local size = safe(function() return d.Size end, Vector3.zero)
             local m = math.max(size.X, size.Y, size.Z)
@@ -322,9 +343,11 @@ local attempts = {
 }
 
 local saved = {}
+local wrote = {}
 if writefile then
     for _, p in ipairs(attempts) do
-        pcall(function() writefile(p, text) end)
+        local okWrite = pcall(function() writefile(p, text) end)
+        if okWrite then wrote[#wrote + 1] = p end
         local exists = false
         if isfile then
             exists = safe(function() return isfile(p) end, false)
@@ -335,12 +358,16 @@ if writefile then
     end
 end
 
-print("[FUSION DUMP] salvo em " .. tostring(#saved) .. " lugar(es)")
-for _, p in ipairs(saved) do
-    print("  -> " .. p)
+if #saved > 0 then
+    print("[FUSION DUMP] arquivo confirmado em " .. tostring(#saved) .. " lugar(es)")
+elseif #wrote > 0 then
+    print("[FUSION DUMP] writefile respondeu OK, mas isfile nao confirmou:")
+    for _, p in ipairs(wrote) do print("  -> " .. p) end
+else
+    print("[FUSION DUMP] nao consegui salvar arquivo")
 end
 
-if #saved == 0 then
+if #saved == 0 and #wrote == 0 then
     print("[FUSION DUMP] writefile nao funcionou neste executor. resumo:")
     print("  candidatas: " .. tostring(#candidates) .. " | soltas: " .. tostring(#small))
     if best then
