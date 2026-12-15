@@ -369,7 +369,7 @@ do
         local itf = pg and pg:FindFirstChild("Interface")
         local ts = itf and itf:FindFirstChild("TeamSelection")
         if not (ts and ts:IsA("GuiObject") and shown(ts, itf)) then return nil end
-        local list, free = {}, { [1] = 0, [2] = 0 }
+        local list, free, mine = {}, { [1] = 0, [2] = 0 }, nil
         for t = 1, 2 do
             local tf = ts:FindFirstChild(tostring(t))
             local th = tf and tf:FindFirstChild("TeamHolder")
@@ -380,6 +380,7 @@ do
                         local pos = pl and tonumber(pl.Text)
                         local un, hs = b:FindFirstChild("Username"), b:FindFirstChild("Headshot")
                         local taken = (un and un.Text ~= "") or (hs and hs.Visible) or false
+                        if pos and un and un.Text == "@" .. LP.Name then mine = { team = t, pos = pos } end
                         if pos then
                             list[#list + 1] = { team = t, pos = pos, btn = b, taken = taken }
                             if not taken then free[t] = free[t] + 1 end
@@ -396,7 +397,7 @@ do
             if am ~= cm then return am < cm end
             return a.pos < c.pos
         end)
-        return out, free, itf
+        return out, free, itf, mine
     end
 
     ------------------------------------------------------------------
@@ -546,8 +547,13 @@ do
                 st.arrived = st.arrived or os.clock()
                 local waited = os.clock() - st.arrived
                 if waited < 1 then return end
-                local oks, slots, free, itf = pcall(teamSlots)
+                local oks, slots, free, itf, mine = pcall(teamSlots)
                 if oks and slots then
+                    if mine then
+                        st.text = string.format("na vaga (time %d, pos %d), esperando a partida", mine.team, mine.pos)
+                        st.ok = true
+                        return
+                    end
                     if os.clock() - st.lastPick >= 1.2 then
                         st.lastPick = os.clock()
                         if #slots == 0 then
