@@ -1108,6 +1108,7 @@ local BALL_WORDS = {
 local BAD_WORDS = {
     "spawn", "particle", "effect", "trigger", "zone", "marker",
     "goal", "decor", "fusion", "camera", "sound", "beam", "logo",
+    "lobby", "interactables", "crowd", "leaderboard",
 }
 
 local function hasWord(name, words)
@@ -1220,13 +1221,29 @@ local function ballScore(part)
     return score
 end
 
+local SKIP_ROOTS = {}
+local function refreshSkipRoots()
+    SKIP_ROOTS = {}
+    for _, n in ipairs({ "Volleyball Lobby", "Map", "Effects", "LightingZones", "Permissions", "Terrain" }) do
+        local r = Workspace:FindFirstChild(n)
+        if r then SKIP_ROOTS[#SKIP_ROOTS + 1] = r end
+    end
+end
+local function inSkipRoot(d)
+    for _, r in ipairs(SKIP_ROOTS) do
+        if d:IsDescendantOf(r) then return true end
+    end
+    return false
+end
+
 local function findBall()
+    refreshSkipRoots()
     local best, bestScore = nil, -999
     local fast, fastSpeed = nil, 6          -- fallback: parte solta mais rapida
     local parts = Workspace:GetDescendants()
 
     for _, d in ipairs(parts) do
-        if d:IsA("BasePart") then
+        if d:IsA("BasePart") and not inSkipRoot(d) then
             if isSmall(d) and not hasWord(d.Name, BAD_WORDS) then
                 -- candidata por nome / mesh / formato / pasta pai
                 if isBallCandidate(d) then

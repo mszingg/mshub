@@ -458,6 +458,59 @@ if ball and ball.Parent then
 else
     w("-- teste de resize: sem bola --")
 end
+-- codigo do cliente que fala com o servidor (busca por CreateHitbox)
+cur = key
+w("")
+w("-- codigo do cliente: CreateHitbox --")
+status("FUSION DUMP · lendo codigo do jogo...")
+do
+    w("  decompile=" .. tostring(decompile ~= nil) .. " getloadedmodules=" .. tostring(getloadedmodules ~= nil) .. " getscripts=" .. tostring(getscripts ~= nil))
+    local list, seen = {}, {}
+    for _, getter in ipairs({ getloadedmodules, getscripts }) do
+        if getter then
+            for _, sc in ipairs(safe(getter, {})) do
+                if not seen[sc] then seen[sc] = true; list[#list + 1] = sc end
+            end
+        end
+    end
+    local picks = {}
+    for _, sc in ipairs(list) do
+        local n = string.lower(safe(function() return sc:GetFullName() end, ""))
+        if (string.find(n, "ball", 1, true) or string.find(n, "hit", 1, true) or string.find(n, "controller", 1, true))
+            and not string.find(n, "packages._index.gamebeast", 1, true) then
+            picks[#picks + 1] = sc
+        end
+    end
+    w("  scripts carregados: " .. #list .. " | filtrados: " .. #picks)
+    for i = 1, math.min(#picks, 40) do
+        w("    " .. string.gsub(safe(function() return picks[i]:GetFullName() end, "?"), "^ReplicatedStorage%.Packages%._Index%..-%.knit%.", "knit."))
+    end
+    local budget, hits = 5500, 0
+    if decompile then
+        for i = 1, math.min(#picks, 30) do
+            local okd, src = pcall(decompile, picks[i])
+            if okd and type(src) == "string" and string.find(src, "Hitbox", 1, true) then
+                local lines = {}
+                for ln in string.gmatch(src, "[^\n]*") do lines[#lines + 1] = ln end
+                for li, ln in ipairs(lines) do
+                    if string.find(ln, "CreateHitbox", 1, true) and budget > 0 then
+                        hits = hits + 1
+                        w("  >> " .. safe(function() return picks[i].Name end, "?") .. " linha " .. li)
+                        for k = math.max(li - 14, 1), math.min(li + 8, #lines) do
+                            local t = string.sub(lines[k], 1, 140)
+                            budget = budget - #t
+                            w("     " .. t)
+                        end
+                        if hits >= 3 then break end
+                    end
+                end
+            end
+            if hits >= 3 or budget <= 0 then break end
+            task.wait()
+        end
+    end
+    w("  trechos achados: " .. hits)
+end
 w("=== FIM ===")
 
 ------------------------------------------------------------------------
