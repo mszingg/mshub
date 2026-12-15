@@ -1879,7 +1879,7 @@ do
     end)
     local SIM = { step = 0.08, maxT = 3.6, hz = 12, maxBounces = 3, minSpeed = 3 }
 
-    local esp = { head = false, pred = false, thick = 10, range = 60 }
+    local esp = { head = false, pred = false, thick = 10, range = 15 }
     local headParts = {}   -- holders (Part) de cada jogador
     local headFx = {}      -- Beam 3D + ponto no impacto: some atras de paredes
     local pad, padFx = nil, nil
@@ -2172,7 +2172,7 @@ do
     makeSlider(espList, 1, "Espessura", 1, 20, esp.thick, function(v)
         esp.thick = v
     end, 1, "", nil, "px")
-    makeSlider(espList, 2, "Alcance", 20, 150, esp.range, function(v)
+    makeSlider(espList, 2, "Alcance", 5, 60, esp.range, function(v)
         esp.range = v
     end, 5, "", nil, "studs")
     makeToggle(espList, 3, "Ball predictor", false, function(on)
