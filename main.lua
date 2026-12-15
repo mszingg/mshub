@@ -156,7 +156,7 @@ local main = new("Frame", {
     BackgroundColor3 = C.bg,
     BorderSizePixel = 0,
     ClipsDescendants = true,
-    Visible = true,
+    Visible = false,   -- abre so quando clicar no botao F
 }, screen)
 corner(main, UDim.new(0, 20))
 border(main, C.stroke)
