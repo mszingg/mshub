@@ -266,12 +266,8 @@ if best then
     w("color: " .. tostring(safe(function() return best.Color end, "?")))
     w("anchored: " .. tostring(safe(function() return best.Anchored end, "?")))
 
-    local owner = "servidor"
-    pcall(function()
-        local p = best:GetNetworkOwner()
-        if p then owner = p.Name end
-    end)
-    w("network owner: " .. owner)
+    -- GetNetworkOwner e API server-only: chamar no client da erro e matava o dump
+    w("network owner: n/d (API server-only)")
 
     if TEST_RESIZE then
         local applied = false
