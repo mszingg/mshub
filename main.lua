@@ -1080,9 +1080,9 @@ bind(Players.PlayerRemoving, function(plr)
 end)
 
 ------------------------------------------------------------------------
--- BALL PREDICTOR (marcação de onde a bola cai)
+-- BALL PREDICTOR: círculo no chão + aviso "BALL PREDICTION"
 ------------------------------------------------------------------------
-local predict = { on = false, pad = nil, beam = nil }
+local predict = { on = false, pad = nil }
 local rayParams = RaycastParams.new()
 rayParams.FilterType = Enum.RaycastFilterType.Exclude
 rayParams.IgnoreWater = true
@@ -1092,45 +1092,51 @@ local function hidePredict()
         pcall(function() predict.pad:Destroy() end)
         predict.pad = nil
     end
-    if predict.beam then
-        pcall(function() predict.beam:Destroy() end)
-        predict.beam = nil
-    end
 end
 
-local function ensureMarkers()
-    if not predict.pad or not predict.pad.Parent then
-        predict.pad = new("Part", {
-            Name = "FusionPredictPad",
-            Anchored = true,
-            CanCollide = false,
-            CanQuery = false,
-            CanTouch = false,
-            CastShadow = false,
-            Material = Enum.Material.Neon,
-            Color = Color3.fromRGB(168, 85, 247),
-            Transparency = 0.2,
-            Size = Vector3.new(4.5, 0.15, 4.5),
-            TopSurface = Enum.SurfaceType.Smooth,
-            BottomSurface = Enum.SurfaceType.Smooth,
-            Parent = Workspace,
-        })
-    end
-    if not predict.beam or not predict.beam.Parent then
-        predict.beam = new("Part", {
-            Name = "FusionPredictBeam",
-            Anchored = true,
-            CanCollide = false,
-            CanQuery = false,
-            CanTouch = false,
-            CastShadow = false,
-            Material = Enum.Material.Neon,
-            Color = Color3.fromRGB(139, 92, 246),
-            Transparency = 0.55,
-            Size = Vector3.new(0.2, 12, 0.2),
-            Parent = Workspace,
-        })
-    end
+local function ensureMarker()
+    if predict.pad and predict.pad.Parent then return end
+
+    local pad = new("Part", {
+        Name = "FusionPredictCircle",
+        Anchored = true,
+        CanCollide = false,
+        CanQuery = false,
+        CanTouch = false,
+        CastShadow = false,
+        Material = Enum.Material.Neon,
+        Color = Color3.fromRGB(168, 85, 247),
+        Transparency = 0.35,
+        Shape = Enum.PartType.Cylinder,
+        Size = Vector3.new(0.12, 6, 6),
+        TopSurface = Enum.SurfaceType.Smooth,
+        BottomSurface = Enum.SurfaceType.Smooth,
+        Parent = Workspace,
+    })
+
+    local billboard = new("BillboardGui", {
+        Name = "FusionPredictLabel",
+        Size = UDim2.new(0, 240, 0, 36),
+        StudsOffset = Vector3.new(0, 2.8, 0),
+        AlwaysOnTop = true,
+        MaxDistance = 800,
+        LightInfluence = 0,
+        Adornee = pad,
+        Parent = pad,
+    })
+
+    new("TextLabel", {
+        Size = UDim2.new(1, 0, 1, 0),
+        BackgroundTransparency = 1,
+        Font = FONT_B,
+        Text = "BALL PREDICTION",
+        TextSize = 16,
+        TextColor3 = Color3.fromRGB(205, 170, 255),
+        TextStrokeTransparency = 0.3,
+        TextStrokeColor3 = Color3.fromRGB(18, 10, 28),
+    }, billboard)
+
+    predict.pad = pad
 end
 
 local function updatePredict()
@@ -1166,9 +1172,12 @@ local function updatePredict()
     local snap = Workspace:Raycast(land + Vector3.new(0, 8, 0), Vector3.new(0, -40, 0), rayParams)
     local final = (snap and snap.Position) or land
 
-    ensureMarkers()
-    predict.pad.CFrame = CFrame.new(final + Vector3.new(0, 0.12, 0))
-    predict.beam.CFrame = CFrame.new(final + Vector3.new(0, 6, 0))
+    ensureMarker()
+    predict.pad.CFrame = CFrame.new(final + Vector3.new(0, 0.1, 0))
+        * CFrame.Angles(0, 0, math.pi / 2)
+
+    -- pulso pra chamar atencao
+    predict.pad.Transparency = 0.32 + 0.12 * math.abs(math.sin(tick() * 3))
 end
 
 ------------------------------------------------------------------------
