@@ -21,8 +21,9 @@ local SAMPLES_PER_SEC = 4
 ------------------------------------------------------------------------
 -- util
 ------------------------------------------------------------------------
-local out = {}
-local function w(s) out[#out + 1] = tostring(s) end
+local head, key, struct = {}, {}, {}   -- cabecalho / captura (prioridade) / estrutura
+local cur = head
+local function w(s) cur[#cur + 1] = tostring(s) end
 
 local function safe(fn, default)
     local ok, v = pcall(fn)
@@ -126,12 +127,14 @@ end
 
 local function inCharacter(part)
     return safe(function()
-        local m = part:FindFirstAncestorOfClass("Model")
-        while m do
-            if Players:GetPlayerFromCharacter(m) then return true end
-            if m:FindFirstChildOfClass("Humanoid") then return true end
-            local p = m.Parent
-            m = p and p:FindFirstAncestorOfClass("Model") or nil
+        local a = part.Parent
+        while a and a ~= Workspace do
+            if a:IsA("Model") then
+                if Players:GetPlayerFromCharacter(a) or a:FindFirstChildOfClass("Humanoid") then
+                    return true
+                end
+            end
+            a = a.Parent
         end
         return false
     end, false)
@@ -210,20 +213,26 @@ local function describePart(p)
     end, "?")
 end
 
-local function tree(root, maxDepth, maxLines, title, skipName)
+local function tree(root, maxDepth, maxLines, title, skip)
     w("-- " .. title .. " --")
-    local n = 0
+    skip = skip or {}
+    local n, chars = 0, 0
     local function walk(inst, depth)
         for _, c in ipairs(safe(function() return inst:GetChildren() end, {})) do
             if n >= maxLines then return end
-            if c.Name ~= skipName then
+            if safe(function() return c:FindFirstChildOfClass("Humanoid") ~= nil end, false) then
+                chars = chars + 1                      -- personagens so contam
+            elseif skip[c.Name] == "hide" then
+                -- some da lista
+            else
                 n = n + 1
                 w(string.rep("  ", depth + 1) .. c.Name .. " [" .. c.ClassName .. "]")
-                if depth + 1 < maxDepth then walk(c, depth + 1) end
+                if depth + 1 < maxDepth and not skip[c.Name] then walk(c, depth + 1) end
             end
         end
     end
     walk(root, 0)
+    if chars > 0 then w("  (+" .. chars .. " personagens omitidos)") end
     if n >= maxLines then w("  ... (cortado em " .. maxLines .. " linhas)") end
 end
 
@@ -275,17 +284,16 @@ w("hookmetamethod: " .. tostring(hookmetamethod ~= nil) .. " | getcustomasset: "
     .. " | writefile: " .. tostring(writefile ~= nil) .. " | Drawing: " .. tostring(Drawing ~= nil))
 w("")
 
-tree(Workspace, 2, 150, "workspace (2 niveis)")
+cur = struct
+tree(Workspace, 2, 70, "workspace (2 niveis)", { Terrain = true, Effects = true, Camera = "hide" })
 w("")
-tree(RS, 3, 220, "ReplicatedStorage (3 niveis)")
+tree(RS, 2, 60, "ReplicatedStorage (2 niveis)", { Content = true, Packages = true })
 w("")
 tree(LP:FindFirstChild("PlayerScripts") or LP, 1, 40, "PlayerScripts")
 w("")
-tree(LP:FindFirstChild("PlayerGui") or LP, 1, 40, "PlayerGui", "FusionHub")
+tree(LP:FindFirstChild("PlayerGui") or LP, 1, 30, "PlayerGui", { FusionHub = "hide", Leaderboard = "hide" })
 w("")
 if LP.Character then
-    tree(LP.Character, 1, 60, "seu personagem")
-    w("")
 end
 
 w("-- todos os remotes do ReplicatedStorage --")
@@ -295,7 +303,8 @@ do
         local cls = safe(function() return d.ClassName end, "")
         if cls == "RemoteEvent" or cls == "RemoteFunction" or cls == "UnreliableRemoteEvent" then
             rc = rc + 1
-            if rc <= 150 then w("  " .. path(d) .. " [" .. cls .. "]") end
+            local p = string.gsub(path(d), "^ReplicatedStorage%.Packages%._Index%..-%.knit%.Services%.", "Svc.")
+            if rc <= 200 then w("  " .. p) end
         end
     end
     w("  total: " .. rc)
@@ -305,7 +314,31 @@ w("")
 ------------------------------------------------------------------------
 -- 2) candidatas a bola
 ------------------------------------------------------------------------
+cur = key
 status("FUSION DUMP · procurando a bola...")
+w("-- modelos com nome de bola --")
+do
+    local mc = 0
+    for _, d in ipairs(Workspace:GetDescendants()) do
+        if d:IsA("Model") and hasWord(d.Name, BALL_WORDS) and not hasWord(d.Name, BAD_WORDS) then
+            mc = mc + 1
+            if mc <= 4 then
+                w("  " .. path(d) .. " | primaryPart=" .. tostring(safe(function() return d.PrimaryPart and d.PrimaryPart.Name end, "nil")))
+                local pn = 0
+                for _, p in ipairs(d:GetDescendants()) do
+                    if p:IsA("BasePart") then
+                        pn = pn + 1
+                        if pn <= 8 then w("      " .. describePart(p)) end
+                    end
+                end
+                w("      partes: " .. pn)
+                w("      atributos: " .. fmtValue(safe(function() return d:GetAttributes() end, {})))
+            end
+        end
+    end
+    w("  total: " .. mc)
+    w("")
+end
 local cands, fast = {}, {}
 for _, d in ipairs(Workspace:GetDescendants()) do
     if d:IsA("BasePart") then
@@ -430,19 +463,27 @@ w("=== FIM ===")
 ------------------------------------------------------------------------
 -- saida
 ------------------------------------------------------------------------
-local text = table.concat(out, "\n")
+local MAX = 19000
+local top = table.concat(head, "\n") .. "\n" .. table.concat(key, "\n")
+local structText = table.concat(struct, "\n")
+local fullText = top .. "\n" .. structText
+local text = fullText
+if #text > MAX then
+    local room = math.max(MAX - #top - 80, 0)
+    text = top .. "\n" .. string.sub(structText, 1, room) .. "\n... (estrutura cortada; o arquivo fusion_dump.txt tem tudo)"
+end
 local copied = false
 if setclipboard then
     copied = pcall(function() setclipboard(text) end)
 end
 local saved = false
 if writefile then
-    saved = pcall(function() writefile("fusion_dump.txt", text) end)
+    saved = pcall(function() writefile("fusion_dump.txt", fullText) end)
 end
 
 -- console em pedacos (limite de tamanho por print)
-for i = 1, #text, 3000 do
-    print(string.sub(text, i, i + 2999))
+for i = 1, #fullText, 3000 do
+    print(string.sub(fullText, i, i + 2999))
 end
 
 if copied then
