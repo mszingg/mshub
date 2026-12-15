@@ -24,7 +24,7 @@ do
     }
 
     local farm = { on = false, mode = "normal", team = 0, pos = 3 }   -- team 0 = automatico
-    local st = { text = "desligado", ok = false, lastJoin = -1e9, lastHit = -1e9, lastPick = -1e9, lastTp = -1e9, touched = nil, home = nil, last = 0 }
+    local st = { text = "desligado", ok = false, lastJoin = -1e9, lastHit = -1e9, lastPick = -1e9, lastTp = -1e9, touched = nil, aim = nil, home = nil, last = 0 }
 
     ------------------------------------------------------------------
     -- remotes do Knit
@@ -177,6 +177,7 @@ do
             callAsync("BallService", "UpdateTilt", 0, 1, 0)
             task.delay(0.35, function() callAsync("BallService", "Jump", false) end)
         end
+        st.aim = { look = look, untilT = os.clock() + 0.5 }   -- camera vira pro alvo
         local function send()
             callAsync("BallService", "CreateHitbox", {
                 BallId = sid, Charge = 1, Key = key,
@@ -403,6 +404,21 @@ do
             if farm.on and ball.Parent then hit("Bump", ball, look, Vector3.new(0, 0, 0), false) end
         end)
     end
+
+    -- vira a camera para o alvo durante o golpe (o jogo usa a camera para mirar)
+    bind(RunService.RenderStepped, function()
+        local a = st.aim
+        if not (a and farm.on) then return end
+        if os.clock() > a.untilT then st.aim = nil return end
+        pcall(function()
+            local cam = Workspace.CurrentCamera
+            local pos = cam.CFrame.Position
+            local pitch = cam.CFrame.LookVector.Y
+            local dir = Vector3.new(a.look.X, 0, a.look.Z).Unit
+            local flatMag = math.sqrt(math.max(0, 1 - pitch * pitch))
+            cam.CFrame = CFrame.new(pos, pos + Vector3.new(dir.X * flatMag, pitch, dir.Z * flatMag))
+        end)
+    end)
 
     local acc = 0
     bind(RunService.Heartbeat, function(dt)
