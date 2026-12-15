@@ -1384,7 +1384,6 @@ end
 local hbList = makeList(pCombate, 0)
 local gearBtn, settingsPanel
 local PANEL_BTN = Color3.fromRGB(40, 28, 64)
-local SIZES = { 4, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 60 }
 
 local hbRow = makeToggle(hbList, 0, "Hitbox da bola", false, function(on)
     hitbox.on = on
@@ -1415,97 +1414,11 @@ corner(gearBtn, UDim.new(0, 9))
 border(gearBtn, C.stroke)
 addLucide(gearBtn, "settings", 18, C.purple2)
 
--- tamanho: roda de rolagem (arrasta pra cima/baixo, o valor do meio vale)
-local ITEM_H = 26
-local WHEEL_W, WHEEL_H = 120, ITEM_H * 3
-local sizeRow = rowBase(hbList, 10, 100, "Tamanho", "", nil, 200)
-
-local wheelBox = new("Frame", {
-    Size = UDim2.new(0, WHEEL_W, 0, WHEEL_H),
-    Position = UDim2.new(1, -(WHEEL_W + 14), 0.5, -WHEEL_H / 2),
-    BackgroundColor3 = Color3.fromRGB(34, 24, 54),
-    BorderSizePixel = 0,
-    ClipsDescendants = true,
-}, sizeRow)
-corner(wheelBox, UDim.new(0, 10))
-border(wheelBox, C.stroke)
-
-local band = new("Frame", {
-    Size = UDim2.new(1, -8, 0, ITEM_H),
-    Position = UDim2.new(0, 4, 0, ITEM_H),
-    BackgroundColor3 = C.purple,
-    BackgroundTransparency = 0.55,
-    BorderSizePixel = 0,
-    ZIndex = 1,
-}, wheelBox)
-corner(band, UDim.new(0, 7))
-
-local wheel = new("ScrollingFrame", {
-    Size = UDim2.new(1, 0, 1, 0),
-    BackgroundTransparency = 1,
-    BorderSizePixel = 0,
-    ScrollBarThickness = 0,
-    CanvasSize = UDim2.new(0, 0, 0, ITEM_H * (#SIZES + 2)),
-    ScrollingDirection = Enum.ScrollingDirection.Y,
-    ElasticBehavior = Enum.ElasticBehavior.Never,
-    ZIndex = 2,
-}, wheelBox)
-
-local wheelItems = {}
-for k, n in ipairs(SIZES) do
-    wheelItems[k] = new("TextLabel", {
-        Size = UDim2.new(1, 0, 0, ITEM_H),
-        Position = UDim2.new(0, 0, 0, k * ITEM_H),
-        BackgroundTransparency = 1,
-        Font = FONT_B,
-        Text = tostring(n),
-        TextSize = 14,
-        TextColor3 = C.text,
-        ZIndex = 3,
-    }, wheel)
-end
-
-local wheelIdx, snapToken, snapping = 1, 0, false
-
-local function refreshWheel()
-    local center = wheel.CanvasPosition.Y / ITEM_H + 1
-    for k, lbl in ipairs(wheelItems) do
-        local d = math.abs(k - center)
-        lbl.TextTransparency = math.clamp(d * 0.5, 0, 0.8)
-        lbl.TextSize = d < 0.5 and 17 or 13
-    end
-end
-
-bind(wheel:GetPropertyChangedSignal("CanvasPosition"), function()
-    refreshWheel()
-    local k = math.clamp(math.floor(wheel.CanvasPosition.Y / ITEM_H + 0.5) + 1, 1, #SIZES)
-    if k ~= wheelIdx then
-        wheelIdx = k
-        hitbox.size = SIZES[k]
-        if hitbox.on then applyHitbox() end
-    end
-    if snapping then return end
-    snapToken = snapToken + 1
-    local mine = snapToken
-    task.delay(0.15, function()
-        if mine ~= snapToken or not wheel.Parent then return end
-        snapping = true
-        TweenService:Create(wheel, TweenInfo.new(0.12), {
-            CanvasPosition = Vector2.new(0, (wheelIdx - 1) * ITEM_H),
-        }):Play()
-        task.delay(0.2, function() snapping = false end)
-    end)
-end)
-
-do
-    local k0 = 1
-    for k, n in ipairs(SIZES) do
-        if n == hitbox.size then k0 = k end
-    end
-    wheelIdx = k0
-    wheel.CanvasPosition = Vector2.new(0, (k0 - 1) * ITEM_H)
-    refreshWheel()
-end
+-- tamanho: slider (mesmo estilo da opacidade)
+makeSlider(hbList, 10, "Tamanho", 4, 60, hitbox.size, function(v)
+    hitbox.size = v
+    if hitbox.on then applyHitbox() end
+end, 1, "", nil, "studs")
 
 -- painel da engrenagem: opacidade + cor
 settingsPanel = new("Frame", {
@@ -1560,6 +1473,155 @@ setPalette(hitbox.color)
 onClick(gearBtn, function()
     settingsPanel.Visible = not settingsPanel.Visible
     gearBtn.BackgroundColor3 = settingsPanel.Visible and C.purple or PANEL_BTN
+end)
+
+-- DIAGNOSTICO: copia um relatorio (bola, teste de resize, estrutura do jogo)
+local diagBtn = new("TextButton", {
+    Size = UDim2.new(1, 0, 0, 44),
+    LayoutOrder = 90,
+    BackgroundColor3 = C.item,
+    BorderSizePixel = 0,
+    Font = FONT_M,
+    Text = "Diagnóstico (copiar)",
+    TextSize = 12,
+    TextColor3 = C.text,
+    AutoButtonColor = false,
+}, hbList)
+corner(diagBtn, UDim.new(0, 12))
+border(diagBtn, C.stroke)
+
+local function pathOf(o)
+    local ok, r = pcall(function() return o:GetFullName() end)
+    return ok and r or "?"
+end
+
+local function describePart(p)
+    local ok, t = pcall(function()
+        local mesh = "no"
+        if p:IsA("MeshPart") then
+            mesh = tostring(p.MeshId)
+        else
+            local sm = p:FindFirstChildOfClass("SpecialMesh")
+            if sm then mesh = tostring(sm.MeshId) end
+        end
+        return string.format(
+            "%s | %s | size=%.2f,%.2f,%.2f | anch=%s coll=%s touch=%s | vel=%.1f | trans=%.2f | mesh=%s",
+            pathOf(p), p.ClassName, p.Size.X, p.Size.Y, p.Size.Z,
+            tostring(p.Anchored), tostring(p.CanCollide), tostring(p.CanTouch),
+            p.AssemblyLinearVelocity.Magnitude, p.Transparency, mesh)
+    end)
+    return ok and t or "?"
+end
+
+local function runDiagnostic()
+    local out = {}
+    local function w(s) out[#out + 1] = tostring(s) end
+    w("== FUSION DIAG ==")
+    w("placeId: " .. tostring(game.PlaceId))
+    w("hitbox.on: " .. tostring(hitbox.on) .. " | size alvo: " .. tostring(hitbox.size))
+
+    -- raiz do workspace (mostra como o jogo organiza as coisas)
+    w("-- workspace (filhos diretos) --")
+    local n = 0
+    for _, c in ipairs(Workspace:GetChildren()) do
+        n = n + 1
+        if n <= 40 then w("  " .. c.Name .. " [" .. c.ClassName .. "]") end
+    end
+
+    -- candidatas a bola + partes rapidas
+    local cands, fast = {}, {}
+    for _, d in ipairs(Workspace:GetDescendants()) do
+        if d:IsA("BasePart") then
+            local okc, isC = pcall(isBallCandidate, d)
+            if okc and isC then cands[#cands + 1] = d end
+            local okv, sp = pcall(function()
+                return (not d.Anchored) and d.AssemblyLinearVelocity.Magnitude or 0
+            end)
+            if okv and sp > 12 and not inCharacter(d) then fast[#fast + 1] = d end
+        end
+    end
+    w("-- candidatas a bola: " .. #cands .. " --")
+    for i = 1, math.min(#cands, 8) do w("  " .. describePart(cands[i])) end
+    w("-- partes soltas rapidas (fora de personagem): " .. #fast .. " --")
+    for i = 1, math.min(#fast, 6) do w("  " .. describePart(fast[i])) end
+
+    -- teste de resize na bola escolhida (pausa o loop da hitbox)
+    local ball = getBall()
+    if ball then
+        w("-- bola escolhida --")
+        w("  " .. describePart(ball))
+        local was = hitbox.on
+        hitbox.on = false
+        restoreHitbox()
+        local okRead, s0 = pcall(function() return ball.Size end)
+        if okRead then
+            local okSet = pcall(function() ball.Size = s0 * 3 end)
+            task.wait(1.2)
+            local okRead2, s1 = pcall(function() return ball.Size end)
+            if okRead2 then
+                w(string.format(
+                    "  resize x3: aplicou=%s | depois de 1.2s=%.2f (alvo %.2f) | desfeito pelo jogo=%s",
+                    tostring(okSet), s1.X, s0.X * 3, tostring(okSet and math.abs(s1.X - s0.X * 3) > 0.05)))
+            end
+            pcall(function() ball.Size = s0 end)
+        end
+        hitbox.on = was
+    else
+        w("-- NENHUMA BOLA ENCONTRADA (entre numa partida com a bola em jogo) --")
+    end
+
+    -- remotes com nome de jogada
+    local RS = game:GetService("ReplicatedStorage")
+    local words = { "hit", "ball", "spike", "serve", "set", "receive", "dive", "block", "touch", "contact", "bump" }
+    w("-- remotes com nome de jogada --")
+    local rc = 0
+    pcall(function()
+        for _, d in ipairs(RS:GetDescendants()) do
+            if d:IsA("RemoteEvent") or d:IsA("RemoteFunction") then
+                local low = string.lower(d.Name)
+                for _, word in ipairs(words) do
+                    if string.find(low, word, 1, true) then
+                        rc = rc + 1
+                        if rc <= 30 then w("  " .. pathOf(d)) end
+                        break
+                    end
+                end
+            end
+        end
+    end)
+    w("== FIM ==")
+
+    local text = table.concat(out, "\n")
+    print(text)
+    local copied = false
+    if setclipboard then
+        copied = pcall(function() setclipboard(text) end)
+    end
+    if writefile then
+        pcall(function() writefile("fusion_diag.txt", text) end)
+    end
+    return copied
+end
+
+local diagBusy = false
+onClick(diagBtn, function()
+    if diagBusy then return end
+    diagBusy = true
+    diagBtn.Text = "analisando..."
+    task.spawn(function()
+        local ok, copied = pcall(runDiagnostic)
+        if ok and copied then
+            diagBtn.Text = "copiado! cole no chat"
+        elseif ok then
+            diagBtn.Text = "veja o console (sem clipboard)"
+        else
+            diagBtn.Text = "erro no diagnóstico"
+            print("[FUSION] erro no diagnostico: " .. tostring(copied))
+        end
+        task.wait(2.5)
+        diagBtn.Text = "Diagnóstico (copiar)"
+        diagBusy = false
+    end)
 end)
 
 -- mantem o tamanho/cor aplicados (a bola pode trocar a cada ponto)
