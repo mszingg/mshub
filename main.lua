@@ -1,6 +1,6 @@
 --[[
     FUSION HUB · Volleyball Legends
-    Interface preta/roxa com avatar 3D girando e busca. Abas: Combate, ESP, Spins, Misc, Config (vazias por enquanto).
+    Interface preta/roxa com avatar 3D girando e busca. Abas: Combate (hitbox da bola), ESP, Spins, Misc, Config.
     Botão quadrado (ícone F) no canto superior direito abre e fecha a janela.
     A versão anterior (ESP, predictor, hitbox) está em legacy.lua.
 ]]
@@ -734,7 +734,30 @@ local function makeList(parent, top)
     return s
 end
 
-local function rowBase(parent, order, h, label, desc, tag, rightPad)
+local lucideSlots = {}   -- icones Lucide pedidos (carregados no fim)
+
+local function addLucide(parent, name, size, color)
+    local img = new("ImageLabel", {
+        Size = UDim2.new(0, size, 0, size),
+        Position = UDim2.new(0.5, 0, 0.5, 0),
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        BackgroundTransparency = 1,
+        ImageTransparency = 1,
+        ImageColor3 = color,
+    }, parent)
+    local fb = new("TextLabel", {
+        Size = UDim2.new(1, 0, 1, 0),
+        BackgroundTransparency = 1,
+        Font = FONT_B,
+        Text = string.upper(string.sub(name, 1, 1)),
+        TextSize = 13,
+        TextColor3 = color,
+    }, parent)
+    lucideSlots[#lucideSlots + 1] = { img = img, fb = fb, name = name, size = size }
+    return img, fb
+end
+
+local function rowBase(parent, order, h, label, desc, icon, rightPad)
     local row = new("Frame", {
         Size = UDim2.new(1, 0, 0, h),
         Position = UDim2.new(0, 0, 0, order or 0),
@@ -752,17 +775,11 @@ local function rowBase(parent, order, h, label, desc, tag, rightPad)
         BorderSizePixel = 0,
     }, row)
     corner(box, UDim.new(0, 10))
-    new("TextLabel", {
-        Size = UDim2.new(1, 0, 1, 0),
-        BackgroundTransparency = 1,
-        Font = FONT_B,
-        Text = tag or "",
-        TextSize = 10,
-        TextColor3 = C.purple2,
-    }, box)
+    addLucide(box, icon or "circle", 20, C.purple2)
 
+    local hasDesc = desc ~= nil and desc ~= ""
     new("TextLabel", {
-        Size = UDim2.new(1, -(rightPad or 150), 0, 18),
+        Size = UDim2.new(1, -(rightPad or 150), 0, hasDesc and 18 or 36),
         Position = UDim2.new(0, 58, 0, 10),
         BackgroundTransparency = 1,
         Font = FONT_B,
@@ -770,19 +787,22 @@ local function rowBase(parent, order, h, label, desc, tag, rightPad)
         TextSize = 12,
         TextColor3 = C.text,
         TextXAlignment = Enum.TextXAlignment.Left,
+        TextYAlignment = Enum.TextYAlignment.Center,
         TextTruncate = Enum.TextTruncate.AtEnd,
     }, row)
-    new("TextLabel", {
-        Size = UDim2.new(1, -(rightPad or 150), 0, 16),
-        Position = UDim2.new(0, 58, 0, 29),
-        BackgroundTransparency = 1,
-        Font = FONT,
-        Text = desc or "",
-        TextSize = 10,
-        TextColor3 = C.muted,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        TextTruncate = Enum.TextTruncate.AtEnd,
-    }, row)
+    if hasDesc then
+        new("TextLabel", {
+            Size = UDim2.new(1, -(rightPad or 150), 0, 16),
+            Position = UDim2.new(0, 58, 0, 29),
+            BackgroundTransparency = 1,
+            Font = FONT,
+            Text = desc,
+            TextSize = 10,
+            TextColor3 = C.muted,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            TextTruncate = Enum.TextTruncate.AtEnd,
+        }, row)
+    end
 
     registerRow(row, label .. " " .. (desc or ""))
     return row
@@ -1060,9 +1080,472 @@ end
 -- PAGINAS (vazias por enquanto) --------------------------------------
 local hubAlive = true
 
-for _, key in ipairs({ "combate", "esp", "spins", "misc", "config" }) do
+local pCombate = makePage("combate")
+for _, key in ipairs({ "esp", "spins", "misc", "config" }) do
     makePage(key)
 end
+
+------------------------------------------------------------------------
+-- DETECCAO DA BOLA
+------------------------------------------------------------------------
+local BALL_WORDS = {
+    "ball", "volley", "voley", "volei", "bola", "pelota",
+    "sphere", "esfera", "vball",
+}
+local BAD_WORDS = {
+    "spawn", "particle", "effect", "trigger", "zone", "marker",
+    "goal", "decor", "fusion", "camera", "sound", "beam", "logo",
+}
+
+local function hasWord(name, words)
+    local n = string.lower(tostring(name or ""))
+    for _, word in ipairs(words) do
+        if string.find(n, word, 1, true) then return true end
+    end
+    return false
+end
+
+local function inCharacter(part)
+    local ok, res = pcall(function()
+        local m = part:FindFirstAncestorOfClass("Model")
+        while m do
+            if Players:GetPlayerFromCharacter(m) then return true end
+            -- qualquer rig com Humanoid (jogador, NPC, personagem custom)
+            if m:FindFirstChildOfClass("Humanoid") then return true end
+            local p = m.Parent
+            m = p and p:FindFirstAncestorOfClass("Model") or nil
+        end
+        return false
+    end)
+    -- cuidado: "ok and res or true" transformava false em true
+    if not ok then return true end
+    return res == true
+end
+
+local function meshHasBall(part)
+    local ok, res = pcall(function()
+        if part:IsA("MeshPart") then
+            return string.find(string.lower(part.MeshId), "ball", 1, true) ~= nil
+        end
+        local sm = part:FindFirstChildOfClass("SpecialMesh")
+        if sm and sm.MeshId ~= "" then
+            return string.find(string.lower(sm.MeshId), "ball", 1, true) ~= nil
+        end
+        return false
+    end)
+    return ok and res or false
+end
+
+local function parentHasBall(part)
+    local ok, res = pcall(function()
+        local a = part.Parent
+        local depth = 0
+        while a and a ~= Workspace and depth < 4 do
+            -- nao usa o nome do personagem (jogador pode se chamar "Ball...")
+            if Players:GetPlayerFromCharacter(a) or a:FindFirstChildOfClass("Humanoid") then
+                return false
+            end
+            if hasWord(a.Name, BAD_WORDS) then return false end
+            if hasWord(a.Name, BALL_WORDS) then return true end
+            a = a.Parent
+            depth = depth + 1
+        end
+        return false
+    end)
+    return ok and res or false
+end
+
+-- nome/mesh/pasta indicam bola (sem olhar formato)
+local function hasBallName(part)
+    return hasWord(part.Name, BALL_WORDS)
+        or meshHasBall(part)
+        or parentHasBall(part)
+end
+
+local function isSphere(part)
+    if part.ClassName ~= "Part" then return false end
+    local ok, res = pcall(function()
+        return part.Shape == Enum.PartType.Ball
+    end)
+    return ok and res or false
+end
+
+local function isSmall(part)
+    local s = part.Size
+    return s.X <= 12 and s.Y <= 12 and s.Z <= 12
+end
+
+local function isBallCandidate(part)
+    if not part or not part:IsA("BasePart") then return false end
+    if not isSmall(part) then return false end
+    if hasWord(part.Name, BAD_WORDS) then return false end
+
+    local named = hasBallName(part)
+
+    if inCharacter(part) then
+        -- bola na mao de um jogador: so vale se o nome/mesh diz bola
+        return named
+    end
+
+    -- no mapa: nome, mesh, pasta pai ou formato esferico
+    return named or isSphere(part)
+end
+
+local function ballScore(part)
+    local score = 0
+    local n = string.lower(part.Name)
+    if n == "ball" or n == "volleyball" or n == "bola" then score = score + 8 end
+    if not part.Anchored then
+        score = score + 6
+    else
+        score = score - 3
+    end
+    if part.AssemblyLinearVelocity.Magnitude > 0.5 then score = score + 4 end
+    if part:IsA("MeshPart") then score = score + 1 end
+    if isSphere(part) then score = score + 3 end
+    if not part.CanCollide then score = score - 2 end
+    return score
+end
+
+local function findBall()
+    local best, bestScore = nil, -999
+    local fast, fastSpeed = nil, 6          -- fallback: parte solta mais rapida
+    local parts = Workspace:GetDescendants()
+
+    for _, d in ipairs(parts) do
+        if d:IsA("BasePart") then
+            if isSmall(d) and not hasWord(d.Name, BAD_WORDS) then
+                -- candidata por nome / mesh / formato / pasta pai
+                if isBallCandidate(d) then
+                    local score = ballScore(d)
+                    if score > bestScore then
+                        best, bestScore = d, score
+                    end
+                end
+
+                -- candidata por movimento (bola com nome desconhecido)
+                if not d.Anchored and d.CanCollide and d.Transparency < 0.95 then
+                    local sp = d.AssemblyLinearVelocity.Magnitude
+                    if sp > fastSpeed
+                        and (not inCharacter(d) or hasBallName(d)) then
+                        fast, fastSpeed = d, sp
+                    end
+                end
+            end
+        end
+    end
+
+    return best or fast
+end
+
+local ballRef = nil
+local ballManual = false
+
+-- a bola em cache continua valida mesmo depois da hitbox aumentar ela
+local function validBall(p)
+    if not (p and p.Parent and p:IsA("BasePart")) then return false end
+    if ballManual and p == ballRef then return true end
+    if inCharacter(p) and not hasBallName(p) then return false end
+    return true
+end
+
+local lastScanMs = 0
+local scanGap = 900
+
+local function getBall()
+    if validBall(ballRef) then return ballRef end
+
+    -- bola em cache sumiu (fim de ponto / respawn): procura imediatamente
+    if ballRef ~= nil then
+        ballRef = nil
+        lastScanMs = 0
+        scanGap = 900
+    end
+
+    if ballManual then
+        ballManual = false
+    end
+
+    -- nao varre o mapa todo a cada frame
+    local now = nowMs()
+    if now - lastScanMs < scanGap then
+        return nil
+    end
+    lastScanMs = now
+
+    local found = findBall()
+    if found then
+        scanGap = 900
+        if found ~= ballRef then
+            pcall(function()
+                print("[FUSION] bola detectada: " .. found:GetFullName())
+            end)
+        end
+    else
+        -- se nao achou, espera mais antes de varrer de novo (evita lag)
+        scanGap = math.min(scanGap * 1.5, 4000)
+    end
+    ballRef = found
+    return ballRef
+end
+
+local function requestScan()
+    lastScanMs = 0
+    scanGap = 900
+end
+
+-- forca nova varredura quando o personagem respawna (inicio de partida)
+bind(LP.CharacterAdded, requestScan)
+
+-- e quando algo com nome de bola aparece no mapa
+bind(Workspace.DescendantAdded, function(inst)
+    if (inst:IsA("BasePart") or inst:IsA("Model")) and hasWord(inst.Name, BALL_WORDS) then
+        requestScan()
+    end
+end)
+
+------------------------------------------------------------------------
+-- HITBOX (tamanho + cor + opacidade)
+------------------------------------------------------------------------
+local hitbox = {
+    on = false,
+    size = 12,
+    opacity = 0.6,
+    color = Color3.fromRGB(168, 85, 247),
+    saved = {},
+}
+
+local function restoreOne(part, rec)
+    if not (part and part.Parent and rec) then return end
+    pcall(function()
+        part.Size = rec.size
+        part.Color = rec.color
+        part.Transparency = rec.transparency
+    end)
+end
+
+local function applyHitbox()
+    local ball = getBall()
+    if not ball then return end
+    if inCharacter(ball) and not hasBallName(ball) then return end
+
+    -- se a bola mudou (respawn / marcacao manual), devolve a antiga ao normal
+    for old, rec in pairs(hitbox.saved) do
+        if old ~= ball then
+            restoreOne(old, rec)
+            hitbox.saved[old] = nil
+        elseif not (old and old.Parent) then
+            hitbox.saved[old] = nil
+        end
+    end
+
+    local rec = hitbox.saved[ball]
+    if not rec then
+        rec = {
+            size = ball.Size,
+            color = ball.Color,
+            transparency = ball.Transparency,
+        }
+        hitbox.saved[ball] = rec
+    end
+
+    local base = rec.size
+    local v = math.max(hitbox.size, base.X, base.Y, base.Z)
+    pcall(function()
+        ball.Size = Vector3.new(v, v, v)
+        ball.Color = hitbox.color
+        ball.Transparency = math.clamp(1 - hitbox.opacity, 0, 1)
+    end)
+end
+
+local function restoreHitbox()
+    for part, rec in pairs(hitbox.saved) do
+        restoreOne(part, rec)
+    end
+    hitbox.saved = {}
+end
+
+------------------------------------------------------------------------
+-- COMBATE: UI DA HITBOX DA BOLA
+------------------------------------------------------------------------
+local hbList = makeList(pCombate, 0)
+local gearBtn, settingsPanel
+local PANEL_BTN = Color3.fromRGB(40, 28, 64)
+local SIZES = { 4, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 60 }
+
+local hbRow = makeToggle(hbList, 0, "Hitbox da bola", false, function(on)
+    hitbox.on = on
+    if on then
+        requestScan()
+        applyHitbox()
+    else
+        restoreHitbox()
+    end
+    if gearBtn then
+        gearBtn.Visible = on
+        if not on then gearBtn.BackgroundColor3 = PANEL_BTN end
+    end
+    if settingsPanel and not on then settingsPanel.Visible = false end
+end, 56, "", "target")
+
+-- engrenagem (so aparece com a hitbox ligada)
+gearBtn = new("TextButton", {
+    Size = UDim2.new(0, 32, 0, 32),
+    Position = UDim2.new(1, -106, 0.5, -16),
+    BackgroundColor3 = PANEL_BTN,
+    BorderSizePixel = 0,
+    Text = "",
+    AutoButtonColor = false,
+    Visible = false,
+}, hbRow)
+corner(gearBtn, UDim.new(0, 9))
+border(gearBtn, C.stroke)
+addLucide(gearBtn, "settings", 18, C.purple2)
+
+-- tamanho: botao + menu de rolagem
+local sizeRow = rowBase(hbList, 10, 56, "Tamanho", "", "ruler", 200)
+local sizeBtn = new("TextButton", {
+    Size = UDim2.new(0, 120, 0, 32),
+    Position = UDim2.new(1, -134, 0.5, -16),
+    BackgroundColor3 = PANEL_BTN,
+    BorderSizePixel = 0,
+    Text = "",
+    AutoButtonColor = false,
+}, sizeRow)
+corner(sizeBtn, UDim.new(0, 9))
+border(sizeBtn, C.stroke)
+local sizeLbl = new("TextLabel", {
+    Size = UDim2.new(1, -30, 1, 0),
+    Position = UDim2.new(0, 10, 0, 0),
+    BackgroundTransparency = 1,
+    Font = FONT_M,
+    Text = "",
+    TextSize = 12,
+    TextColor3 = C.text,
+    TextXAlignment = Enum.TextXAlignment.Left,
+}, sizeBtn)
+local chev = new("Frame", {
+    Size = UDim2.new(0, 24, 1, 0),
+    Position = UDim2.new(1, -26, 0, 0),
+    BackgroundTransparency = 1,
+}, sizeBtn)
+addLucide(chev, "chevron-down", 16, C.muted)
+
+local sizeList = new("ScrollingFrame", {
+    Size = UDim2.new(1, 0, 0, 150),
+    LayoutOrder = 11,
+    BackgroundColor3 = C.item,
+    BorderSizePixel = 0,
+    ScrollBarThickness = 3,
+    ScrollBarImageColor3 = C.purple,
+    CanvasSize = UDim2.new(0, 0, 0, 0),
+    AutomaticCanvasSize = Enum.AutomaticSize.Y,
+    ScrollingDirection = Enum.ScrollingDirection.Y,
+    Visible = false,
+}, hbList)
+corner(sizeList, UDim.new(0, 12))
+border(sizeList, C.stroke)
+new("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }, sizeList)
+new("UIPadding", {
+    PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6),
+    PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 10),
+}, sizeList)
+
+local sizeOptions = {}
+local function setSize(n)
+    hitbox.size = n
+    sizeLbl.Text = n .. " studs"
+    for _, o in ipairs(sizeOptions) do
+        o.btn.BackgroundColor3 = (o.n == n) and C.purple or Color3.fromRGB(34, 24, 54)
+    end
+    if hitbox.on then applyHitbox() end
+end
+for i, n in ipairs(SIZES) do
+    local b = new("TextButton", {
+        Size = UDim2.new(1, 0, 0, 30),
+        LayoutOrder = i,
+        BackgroundColor3 = Color3.fromRGB(34, 24, 54),
+        BorderSizePixel = 0,
+        Font = FONT_M,
+        Text = n .. " studs",
+        TextSize = 12,
+        TextColor3 = C.text,
+        AutoButtonColor = false,
+    }, sizeList)
+    corner(b, UDim.new(0, 8))
+    sizeOptions[#sizeOptions + 1] = { n = n, btn = b }
+    onClick(b, function()
+        setSize(n)
+        sizeList.Visible = false
+    end)
+end
+setSize(hitbox.size)
+onClick(sizeBtn, function() sizeList.Visible = not sizeList.Visible end)
+
+-- painel da engrenagem: opacidade + cor
+settingsPanel = new("Frame", {
+    Size = UDim2.new(1, 0, 0, 0),
+    AutomaticSize = Enum.AutomaticSize.Y,
+    LayoutOrder = 20,
+    BackgroundTransparency = 1,
+    Visible = false,
+}, hbList)
+new("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, settingsPanel)
+
+makeSlider(settingsPanel, 1, "Opacidade", 0, 100, math.floor(hitbox.opacity * 100 + 0.5), function(v)
+    hitbox.opacity = v / 100
+    if hitbox.on then applyHitbox() end
+end, 5, "", "droplet", "%")
+
+local colorRow = rowBase(settingsPanel, 2, 56, "Cor", "", "palette", 240)
+local PALETTE = {
+    Color3.fromRGB(168, 85, 247),
+    Color3.fromRGB(236, 72, 153),
+    Color3.fromRGB(34, 211, 238),
+    Color3.fromRGB(74, 222, 128),
+    Color3.fromRGB(250, 204, 21),
+    Color3.fromRGB(248, 113, 113),
+}
+local swatches = {}
+local function setPalette(col)
+    hitbox.color = col
+    for _, sw in ipairs(swatches) do
+        local on = (sw.color == col)
+        sw.stroke.Color = on and Color3.fromRGB(255, 255, 255) or C.stroke
+        sw.stroke.Thickness = on and 2 or 1
+    end
+    if hitbox.on then applyHitbox() end
+end
+for i, col in ipairs(PALETTE) do
+    local b = new("TextButton", {
+        Size = UDim2.new(0, 26, 0, 26),
+        Position = UDim2.new(1, -((#PALETTE - i + 1) * 34) - 6, 0.5, -13),
+        BackgroundColor3 = col,
+        BorderSizePixel = 0,
+        Text = "",
+        AutoButtonColor = false,
+    }, colorRow)
+    corner(b, UDim.new(0, 8))
+    local st = new("UIStroke", { Color = C.stroke, Thickness = 1 }, b)
+    swatches[#swatches + 1] = { btn = b, color = col, stroke = st }
+    onClick(b, function() setPalette(col) end)
+end
+setPalette(hitbox.color)
+
+onClick(gearBtn, function()
+    settingsPanel.Visible = not settingsPanel.Visible
+    gearBtn.BackgroundColor3 = settingsPanel.Visible and C.purple or PANEL_BTN
+end)
+
+-- mantem o tamanho/cor aplicados (a bola pode trocar a cada ponto)
+local frameCount = 0
+bind(RunService.RenderStepped, function()
+    frameCount = frameCount + 1
+    if hitbox.on and frameCount % 3 == 0 then
+        applyHitbox()
+    end
+end)
+
 
 ------------------------------------------------------------------------
 -- ABAS
@@ -1215,6 +1698,16 @@ task.spawn(function()
                 h.loaded = true
             end
         end
+        for _, s in ipairs(lucideSlots) do
+            local ok2, asset = pcall(Lucide.GetAsset, s.name, s.size)
+            if ok2 and asset then
+                s.img.Image = asset.Url
+                s.img.ImageRectOffset = asset.ImageRectOffset
+                s.img.ImageRectSize = asset.ImageRectSize
+                s.img.ImageTransparency = 0
+                s.fb.Visible = false
+            end
+        end
     end
     -- sem asset? mostra o glifo como último recurso
     for _, h in ipairs(hdrIcons) do
@@ -1333,6 +1826,7 @@ onClick(float, reopen)
 ------------------------------------------------------------------------
 local function Unload()
     hubAlive = false
+    restoreHitbox()
     for _, c in ipairs(conns) do
         pcall(function() c:Disconnect() end)
     end
