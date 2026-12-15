@@ -18,7 +18,7 @@ do
         zone = 55,          -- normal: so corre atras da bola dentro dessa distancia da posicao inicial
         opInterval = 0.5,   -- OP: segundos entre cada teleporte na bola
         padRadius = 5,      -- distancia (studs) para considerar que chegou no circulo
-        joinRetry = 2.5,      -- segundos ate tentar entrar de novo
+        joinRetry = 1.2,      -- segundos ate tentar entrar de novo
         knit = "sleitnick_knit",
         playPath = { "Volleyball Lobby", "Interactables", "PLAY", "Glow" },
     }
@@ -237,6 +237,16 @@ do
         end
         return true
     end
+    local function numberOf(b)
+        local n = tonumber(string.match(b.Text or "", "^%s*(%d)%s*$"))
+        if n then return n end
+        for _, d in ipairs(b:GetDescendants()) do
+            if d:IsA("TextLabel") then
+                n = tonumber(string.match(d.Text or "", "^%s*(%d)%s*$"))
+                if n then return n end
+            end
+        end
+    end
     local function findPicker()
         local pg = pgui()
         if not pg then return nil end
@@ -253,14 +263,16 @@ do
                 end
             end
         end
-    end
-    local function numberOf(b)
-        local n = tonumber(string.match(b.Text or "", "^%s*(%d)%s*$"))
-        if n then return n end
-        for _, d in ipairs(b:GetDescendants()) do
-            if d:IsA("TextLabel") then
-                n = tonumber(string.match(d.Text or "", "^%s*(%d)%s*$"))
-                if n then return n end
+        -- plano B: ScreenGui com 2+ botoes numerados visiveis (camisas)
+        for _, sg in ipairs(pg:GetChildren()) do
+            if sg:IsA("ScreenGui") and sg.Enabled and sg ~= UIX.screen and sg.Name ~= "FusionProbe" and sg.Name ~= "FusionLoader" then
+                local n = 0
+                for _, d in ipairs(sg:GetDescendants()) do
+                    if d:IsA("GuiButton") and shown(d, sg) and d.AbsoluteSize.X > 8 and numberOf(d) then
+                        n = n + 1
+                        if n >= 2 then return sg end
+                    end
+                end
             end
         end
     end
@@ -315,6 +327,28 @@ do
             return a.n < c.n
         end)
         return all, free
+    end
+    -- diagnostico: lista o que esta visivel na tela (botoes e textos curtos) e copia
+    local function dumpGui()
+        local pg = pgui()
+        if not pg then return end
+        local out = {}
+        for _, sg in ipairs(pg:GetChildren()) do
+            if sg:IsA("ScreenGui") and sg.Enabled and sg ~= UIX.screen and sg.Name ~= "FusionLoader" then
+                for _, d in ipairs(sg:GetDescendants()) do
+                    local isBtn = d:IsA("GuiButton")
+                    local isTxt = d:IsA("TextLabel") and d.Text ~= "" and #d.Text <= 40
+                    if (isBtn or isTxt) and shown(d, sg) and d.AbsoluteSize.X > 4 then
+                        local path = d:GetFullName():gsub("^Players%.[^.]+%.PlayerGui%.", "")
+                        out[#out + 1] = string.format("%s %s '%s' %dx%d", d.ClassName, path, isTxt and d.Text or (d:IsA("TextButton") and d.Text or ""), d.AbsoluteSize.X, d.AbsoluteSize.Y)
+                    end
+                end
+            end
+        end
+        local txt = "FUSION GUI DUMP\n" .. table.concat(out, "\n")
+        if #txt > 19000 then txt = string.sub(txt, 1, 19000) end
+        pcall(function() if setclipboard then setclipboard(txt) end end)
+        return #out
     end
     local function clickBtn(b, sg)
         pcall(function() if firesignal then firesignal(b.MouseButton1Click) end end)
@@ -461,6 +495,7 @@ do
             if inLobby(hrp) then
                 st.home = nil
                 st.ok = false
+                st.joinIdx = st.joinIdx
                 local pad = playPad()
                 if pad then
                     local dist = flat(pad.Position - hrp.Position).Magnitude
@@ -492,6 +527,11 @@ do
                         end
                     end
                 elseif waited >= 3 and os.clock() - st.lastJoin >= CFG.joinRetry then
+                    if not st.dumped then
+                        st.dumped = true
+                        local okd, n = pcall(dumpGui)
+                        print("[FUSION] tela de escolha nao detectada; dump da GUI copiado (" .. tostring(n) .. " itens)")
+                    end
                     tryJoin()
                 elseif string.sub(st.text, 1, 7) ~= "entrand" then
                     st.text = "no circulo, esperando a tela abrir..."
@@ -521,7 +561,7 @@ do
     local row = makeToggle(list, 0, "Auto farm", false, function(on)
         farm.on = on
         if F.predForce then F.predForce(on) end
-        st.home, st.lastJoin, st.lastHit, st.lastPick, st.pickIdx, st.arrived, st.lastTp = nil, -1e9, -1e9, -1e9, nil, nil, -1e9
+        st.home, st.lastJoin, st.lastHit, st.lastPick, st.pickIdx, st.arrived, st.lastTp, st.dumped = nil, -1e9, -1e9, -1e9, nil, nil, -1e9, nil
         st.touched = nil
         st.text = on and "ligado" or "desligado"
         if not on then
