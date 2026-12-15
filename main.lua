@@ -1360,6 +1360,53 @@ local function restoreOne(part, rec)
     end)
 end
 
+-- indicador visual: esfera transparente no tamanho da hitbox + miolo no tamanho real da bola
+local function makeVisPart(name, shape)
+    local p = Instance.new("Part")
+    p.Name = name
+    p.Shape = shape
+    p.Anchored = true
+    p.CanCollide = false
+    p.CanTouch = false
+    p.CanQuery = false
+    p.CastShadow = false
+    p.Material = Enum.Material.SmoothPlastic
+    p.Parent = Workspace
+    return p
+end
+
+local function updateVis(ball, base, v)
+    pcall(function()
+        local vis = hitbox.vis
+        if not vis then
+            vis = {
+                bubble = makeVisPart("FusionHitboxVis", Enum.PartType.Ball),
+                core = makeVisPart("FusionHitboxCore", Enum.PartType.Ball),
+            }
+            hitbox.vis = vis
+        end
+        local pos = ball.Position
+        vis.bubble.Size = Vector3.new(v, v, v)
+        vis.bubble.Color = hitbox.color
+        vis.bubble.Transparency = math.clamp(1 - hitbox.opacity, 0, 1)
+        vis.bubble.CFrame = CFrame.new(pos)
+        local c = math.max(base.X, base.Y, base.Z)
+        vis.core.Size = Vector3.new(c, c, c)
+        vis.core.Color = Color3.fromRGB(255, 255, 255)
+        vis.core.Transparency = 0.15
+        vis.core.CFrame = CFrame.new(pos)
+    end)
+end
+
+local function destroyVis()
+    local vis = hitbox.vis
+    hitbox.vis = nil
+    if vis then
+        pcall(function() vis.bubble:Destroy() end)
+        pcall(function() vis.core:Destroy() end)
+    end
+end
+
 local function applyHitbox()
     local ball = getBall()
     if not ball then return end
@@ -1389,12 +1436,13 @@ local function applyHitbox()
     local v = math.max(hitbox.size, base.X, base.Y, base.Z)
     pcall(function()
         ball.Size = Vector3.new(v, v, v)
-        ball.Color = hitbox.color
-        ball.Transparency = math.clamp(1 - hitbox.opacity, 0, 1)
+        ball.Transparency = 1          -- a peça real fica invisivel; quem aparece e o indicador
     end)
+    updateVis(ball, base, v)
 end
 
 local function restoreHitbox()
+    destroyVis()
     for part, rec in pairs(hitbox.saved) do
         restoreOne(part, rec)
     end
