@@ -3,11 +3,14 @@
     ║   BLACK HUB · Volleyball Legends             ║
     ║   Interface preto/roxo · avatar 3D girando   ║
     ╚══════════════════════════════════════════════╝
-    Somente interface. Botões: ✕ sai · □ maximiza.
+    Somente interface (sem funções de jogo).
+    Abas: Início · Scripts · Config · Jogo · Loja
+    Botões: ✕ fecha · □ maximiza
 ]]
 
 local Players          = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
+local TweenService     = game:GetService("TweenService")
 local RunService       = game:GetService("RunService")
 local Workspace        = game:GetService("Workspace")
 
@@ -24,13 +27,15 @@ end
 local C = {
     bg      = Color3.fromRGB(9, 8, 13),
     body    = Color3.fromRGB(6, 5, 9),
-    panel   = Color3.fromRGB(13, 10, 19),
-    stroke  = Color3.fromRGB(40, 29, 58),
+    rail    = Color3.fromRGB(12, 10, 18),
+    item    = Color3.fromRGB(21, 16, 30),
+    stroke  = Color3.fromRGB(38, 28, 55),
     discord = Color3.fromRGB(18, 14, 26),
-    text    = Color3.fromRGB(245, 245, 250),
-    muted   = Color3.fromRGB(150, 140, 168),
+    text    = Color3.fromRGB(246, 246, 250),
+    muted   = Color3.fromRGB(150, 142, 168),
     purple  = Color3.fromRGB(139, 92, 246),
     purple2 = Color3.fromRGB(168, 85, 247),
+    green   = Color3.fromRGB(74, 222, 128),
 }
 local FONT   = Enum.Font.Gotham
 local FONT_M = Enum.Font.GothamMedium
@@ -59,8 +64,12 @@ local function corner(o, r)
     new("UICorner", { CornerRadius = r or UDim.new(0, 10) }, o)
 end
 
-local function border(o, col, th)
-    new("UIStroke", { Color = col or C.stroke, Thickness = th or 1 }, o)
+local function border(o, col, th, trans)
+    new("UIStroke", {
+        Color = col or C.stroke,
+        Thickness = th or 1,
+        Transparency = trans or 0,
+    }, o)
 end
 
 local function guiParent()
@@ -100,6 +109,8 @@ corner(main, UDim.new(0, 16))
 border(main, C.stroke)
 
 local uiScale = new("UIScale", { Scale = 1 }, main)
+local userScale = 1
+
 local function fitScale()
     local cam = Workspace.CurrentCamera
     if not cam then return end
@@ -107,7 +118,7 @@ local function fitScale()
     local h = main.Size.Y.Offset
     local vp = cam.ViewportSize
     local s = math.min(vp.X / (w + 60), vp.Y / (h + 60), 1)
-    uiScale.Scale = math.clamp(s, 0.4, 1)
+    uiScale.Scale = math.clamp(s, 0.4, 1) * userScale
 end
 fitScale()
 do
@@ -125,7 +136,7 @@ local header = new("Frame", {
     BackgroundTransparency = 1,
 }, main)
 
--- acesa roxa sob o header
+-- linha roxa com brilho no meio
 local accent = new("Frame", {
     Size = UDim2.new(1, 0, 0, 1),
     Position = UDim2.new(0, 0, 0, 68),
@@ -191,7 +202,7 @@ new("TextLabel", {
     TextXAlignment = Enum.TextXAlignment.Left,
 }, header)
 
--- discord pill
+-- pill do discord
 local pill = new("Frame", {
     Size = UDim2.new(0, 240, 0, 30),
     Position = UDim2.new(0.5, 0, 0, 19),
@@ -210,95 +221,180 @@ new("TextLabel", {
     TextColor3 = C.muted,
 }, pill)
 
--- botões: X (sai) e □ (maximiza)
+------------------------------------------------------------------------
+-- BOTÕES DO TOPO  (desenhados, pra funcionar em qualquer fonte)
+------------------------------------------------------------------------
+-- ✕  fecha
 local xBtn = new("TextButton", {
-    Size = UDim2.new(0, 26, 0, 26),
-    Position = UDim2.new(1, -62, 0, 16),
-    BackgroundTransparency = 1,
-    Text = "✕",
-    Font = FONT_B,
-    TextSize = 15,
-    TextColor3 = C.muted,
+    Size = UDim2.new(0, 30, 0, 30),
+    Position = UDim2.new(1, -74, 0, 19),
+    BackgroundColor3 = C.item,
+    BorderSizePixel = 0,
+    Text = "",
     AutoButtonColor = false,
 }, header)
-local sqBtn = new("TextButton", {
-    Size = UDim2.new(0, 26, 0, 26),
-    Position = UDim2.new(1, -32, 0, 16),
-    BackgroundTransparency = 1,
-    Text = "□",
-    Font = FONT,
-    TextSize = 14,
-    TextColor3 = C.muted,
-    AutoButtonColor = false,
-}, header)
+corner(xBtn, UDim.new(0, 8))
+border(xBtn, C.stroke)
 
-xBtn.MouseEnter:Connect(function() xBtn.TextColor3 = C.purple end)
-xBtn.MouseLeave:Connect(function() xBtn.TextColor3 = C.muted end)
-sqBtn.MouseEnter:Connect(function() sqBtn.TextColor3 = C.purple end)
-sqBtn.MouseLeave:Connect(function() sqBtn.TextColor3 = C.muted end)
+local xLine1 = new("Frame", {
+    Size = UDim2.new(0, 13, 0, 2),
+    Position = UDim2.new(0.5, 0, 0.5, 0),
+    AnchorPoint = Vector2.new(0.5, 0.5),
+    BackgroundColor3 = C.muted,
+    BorderSizePixel = 0,
+    Rotation = 45,
+}, xBtn)
+local xLine2 = new("Frame", {
+    Size = UDim2.new(0, 13, 0, 2),
+    Position = UDim2.new(0.5, 0, 0.5, 0),
+    AnchorPoint = Vector2.new(0.5, 0.5),
+    BackgroundColor3 = C.muted,
+    BorderSizePixel = 0,
+    Rotation = -45,
+}, xBtn)
+
+-- □  maximiza (quadrado vazado)
+local sqBtn = new("TextButton", {
+    Size = UDim2.new(0, 30, 0, 30),
+    Position = UDim2.new(1, -38, 0, 19),
+    BackgroundColor3 = C.item,
+    BorderSizePixel = 0,
+    Text = "",
+    AutoButtonColor = false,
+}, header)
+corner(sqBtn, UDim.new(0, 8))
+border(sqBtn, C.stroke)
+
+local sqShape = new("Frame", {
+    Size = UDim2.new(0, 12, 0, 12),
+    Position = UDim2.new(0.5, 0, 0.5, 0),
+    AnchorPoint = Vector2.new(0.5, 0.5),
+    BackgroundTransparency = 1,
+    BorderSizePixel = 0,
+}, sqBtn)
+new("UIStroke", { Color = C.muted, Thickness = 2 }, sqShape)
+
+local function setBtnHover(btn, on)
+    local col = on and C.purple2 or C.muted
+    if btn == xBtn then
+        xLine1.BackgroundColor3 = col
+        xLine2.BackgroundColor3 = col
+    else
+        sqShape.UIStroke.Color = col
+    end
+    btn.BackgroundColor3 = on and Color3.fromRGB(28, 21, 40) or C.item
+end
+xBtn.MouseEnter:Connect(function() setBtnHover(xBtn, true) end)
+xBtn.MouseLeave:Connect(function() setBtnHover(xBtn, false) end)
+sqBtn.MouseEnter:Connect(function() setBtnHover(sqBtn, true) end)
+sqBtn.MouseLeave:Connect(function() setBtnHover(sqBtn, false) end)
 
 ------------------------------------------------------------------------
--- CORPO
+-- RAIL (abas)
+------------------------------------------------------------------------
+local rail = new("Frame", {
+    Size = UDim2.new(0, 56, 1, -100),
+    Position = UDim2.new(0, 16, 0, 84),
+    BackgroundColor3 = C.rail,
+    BorderSizePixel = 0,
+}, main)
+corner(rail, UDim.new(0, 14))
+border(rail, C.stroke)
+
+------------------------------------------------------------------------
+-- CONTEÚDO + PAINEL DO AVATAR
 ------------------------------------------------------------------------
 local content = new("Frame", {
-    Size = UDim2.new(1, -246, 1, -100),
-    Position = UDim2.new(0, 16, 0, 84),
+    Size = UDim2.new(1, -302, 1, -100),
+    Position = UDim2.new(0, 86, 0, 84),
     BackgroundColor3 = C.body,
     BorderSizePixel = 0,
     ClipsDescendants = true,
 }, main)
 corner(content, UDim.new(0, 14))
-new("UIStroke", { Color = C.stroke, Thickness = 1 }, content)
+border(content, C.stroke)
 
 local avatarPanel = new("Frame", {
     Size = UDim2.new(0, 200, 1, -100),
     Position = UDim2.new(1, -216, 0, 84),
-    BackgroundColor3 = C.panel,
+    BackgroundColor3 = C.rail,
     BorderSizePixel = 0,
     ClipsDescendants = true,
 }, main)
 corner(avatarPanel, UDim.new(0, 14))
-new("UIStroke", { Color = C.stroke, Thickness = 1 }, avatarPanel)
+border(avatarPanel, C.stroke)
+
+-- brilho roxo suave no fundo do avatar
+local glow = new("Frame", {
+    Size = UDim2.new(1, 0, 1, 0),
+    BackgroundColor3 = C.purple,
+    BackgroundTransparency = 1,
+    BorderSizePixel = 0,
+}, avatarPanel)
+new("UIGradient", {
+    Rotation = 90,
+    Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 0.82),
+        NumberSequenceKeypoint.new(0.55, 1),
+        NumberSequenceKeypoint.new(1, 0.9),
+    }),
+    Color = ColorSequence.new(Color3.fromRGB(120, 80, 210), Color3.fromRGB(6, 5, 9)),
+}, glow)
 
 ------------------------------------------------------------------------
 -- AVATAR 3D GIRANDO
 ------------------------------------------------------------------------
 local viewport = new("ViewportFrame", {
-    Size = UDim2.new(1, -20, 1, -20),
+    Size = UDim2.new(1, -18, 1, -18),
     Position = UDim2.new(0.5, 0, 0.5, 0),
     AnchorPoint = Vector2.new(0.5, 0.5),
     BackgroundTransparency = 1,
-    Ambient = Color3.fromRGB(150, 135, 180),
+    Ambient = Color3.fromRGB(160, 150, 190),
     LightColor = Color3.fromRGB(255, 255, 255),
     LightDirection = Vector3.new(-0.4, -1, -0.7),
 }, avatarPanel)
 
 local world = new("WorldModel", {}, viewport)
-local vcam = new("Camera", { FieldOfView = 28 }, viewport)
+local vcam = new("Camera", { FieldOfView = 30 }, viewport)
 viewport.CurrentCamera = vcam
 
-local avatarModel, avatarPivot, spinAngle = nil, CFrame.new(), 0
+-- fallback 2D caso o clone do personagem falhe
+local thumb = new("ImageLabel", {
+    Size = UDim2.new(0.86, 0, 0.86, 0),
+    Position = UDim2.new(0.5, 0, 0.5, 0),
+    AnchorPoint = Vector2.new(0.5, 0.5),
+    BackgroundTransparency = 1,
+    Image = "",
+    ScaleType = Enum.ScaleType.Fit,
+    Visible = true,
+}, avatarPanel)
+
+local avatarParts = {}   -- { part = BasePart, cf = CFrame }
+local spin = 0
+local spinSpeed = 1.4
+local spinning = true
 
 local function clearAvatar()
-    if avatarModel then
-        avatarModel:Destroy()
-        avatarModel = nil
+    avatarParts = {}
+    spin = 0
+    for _, child in ipairs(world:GetChildren()) do
+        pcall(function() child:Destroy() end)
     end
 end
 
-local function buildAvatar()
-    clearAvatar()
-    local char = LP.Character
-    if not char or not char:FindFirstChild("HumanoidRootPart") then return end
+local function buildFrom(char)
+    if not char then return false end
+    if not char:FindFirstChild("HumanoidRootPart") then return false end
 
-    local ok, clone = pcall(function() return char:Clone() end)
-    if not ok or not clone then return end
+    local ok, clone = pcall(function()
+        char.Archivable = true
+        return char:Clone()
+    end)
+    if not ok or not clone then return false end
 
+    -- ancora tudo
     for _, d in ipairs(clone:GetDescendants()) do
-        if d:IsA("Script") or d:IsA("LocalScript") or d:IsA("Sound")
-        or d:IsA("ForceField") then
-            d:Destroy()
-        elseif d:IsA("BasePart") then
+        if d:IsA("BasePart") then
             d.Anchored = true
             d.CanCollide = false
             d.CanQuery = false
@@ -306,42 +402,565 @@ local function buildAvatar()
         end
     end
 
-    clone.PrimaryPart = clone:FindFirstChild("HumanoidRootPart")
+    -- tira o que pode mexer no modelo
+    for _, d in ipairs(clone:GetDescendants()) do
+        if d:IsA("Humanoid") or d:IsA("Script") or d:IsA("LocalScript")
+        or d:IsA("Sound") or d:IsA("ForceField") or d:IsA("BillboardGui")
+        or d:IsA("ParticleEmitter") or d:IsA("Trail")
+        or d:IsA("JointInstance") then
+            pcall(function() d:Destroy() end)
+        end
+    end
+
+    local root = clone:FindFirstChild("HumanoidRootPart") or clone:FindFirstChildWhichIsA("BasePart")
+    if not root then
+        clone:Destroy()
+        return false
+    end
+    clone.PrimaryPart = root
+
+    -- centraliza na origem
+    local cf, size = clone:GetBoundingBox()
+    if not cf or not size then
+        clone:Destroy()
+        return false
+    end
+    local center = cf.Position
+    for _, d in ipairs(clone:GetDescendants()) do
+        if d:IsA("BasePart") then
+            d.CFrame = d.CFrame - center
+        end
+    end
+
+    clearAvatar()
+
+    avatarParts = {}
+    for _, d in ipairs(clone:GetDescendants()) do
+        if d:IsA("BasePart") then
+            avatarParts[#avatarParts + 1] = { part = d, cf = d.CFrame }
+        end
+    end
+
     clone.Parent = world
 
-    local cf, _ = clone:GetBoundingBox()
-    if not cf then clearAvatar() return end
-
-    -- centraliza a caixa do modelo na origem
-    clone:PivotTo(clone:GetPivot() - cf.Position)
-    local _, size = clone:GetBoundingBox()
-
-    avatarPivot = clone:GetPivot()
     local h = math.max(size.Y, 1)
-    local dist = h * 2.35 + 2
-    vcam.CFrame = CFrame.new(Vector3.new(0, 0, dist), Vector3.new(0, 0, 0))
+    local dist = h * 1.75 + 1.5
+    vcam.CFrame = CFrame.new(Vector3.new(0, h * 0.03, dist), Vector3.new(0, 0, 0))
 
-    avatarModel = clone
-    spinAngle = 0
+    thumb.Visible = false
+    spin = 0
+    return true
 end
 
-buildAvatar()
+local function showFallback()
+    if #avatarParts > 0 then return end
+    thumb.Visible = true
+    task.spawn(function()
+        local ok, url = pcall(function()
+            return Players:GetUserThumbnailAsync(
+                LP.UserId,
+                Enum.ThumbnailType.AvatarBust,
+                Enum.ThumbnailSize.Size420x420
+            )
+        end)
+        if ok and url then
+            thumb.Image = url
+        end
+    end)
+end
+
+local function tryBuild(tries)
+    task.spawn(function()
+        for _ = 1, tries do
+            local char = LP.Character
+            if char and char:FindFirstChild("HumanoidRootPart") then
+                if buildFrom(char) then return end
+            end
+            task.wait(0.25)
+        end
+        showFallback()
+    end)
+end
+
+tryBuild(40)
+
 bind(LP.CharacterAdded, function()
-    task.wait(0.4)
-    buildAvatar()
+    clearAvatar()
+    task.wait(0.5)
+    tryBuild(20)
 end)
 
 bind(RunService.RenderStepped, function(dt)
-    if avatarModel and avatarModel.Parent then
-        spinAngle = spinAngle + dt * 1.4
-        avatarModel:PivotTo(CFrame.Angles(0, spinAngle, 0) * avatarPivot)
+    if not spinning or #avatarParts == 0 then return end
+    spin = spin + dt * spinSpeed
+    local rot = CFrame.Angles(0, spin, 0)
+    for _, entry in ipairs(avatarParts) do
+        if entry.part and entry.part.Parent then
+            entry.part.CFrame = rot * entry.cf
+        end
+    end
+end)
+
+------------------------------------------------------------------------
+-- WIDGETS
+------------------------------------------------------------------------
+local function makeToggle(parent, y, label, default, onChange)
+    local row = new("Frame", {
+        Size = UDim2.new(1, 0, 0, 48),
+        Position = UDim2.new(0, 0, 0, y),
+        BackgroundColor3 = C.item,
+        BorderSizePixel = 0,
+    }, parent)
+    corner(row, UDim.new(0, 10))
+    border(row, C.stroke)
+
+    new("TextLabel", {
+        Size = UDim2.new(1, -80, 1, 0),
+        Position = UDim2.new(0, 14, 0, 0),
+        BackgroundTransparency = 1,
+        Font = FONT_M,
+        Text = label,
+        TextSize = 12,
+        TextColor3 = C.text,
+        TextXAlignment = Enum.TextXAlignment.Left,
+    }, row)
+
+    local track = new("Frame", {
+        Size = UDim2.new(0, 38, 0, 20),
+        Position = UDim2.new(1, -52, 0.5, 0),
+        AnchorPoint = Vector2.new(0, 0.5),
+        BackgroundColor3 = Color3.fromRGB(34, 28, 46),
+        BorderSizePixel = 0,
+    }, row)
+    corner(track, UDim.new(1, 0))
+
+    local knob = new("Frame", {
+        Size = UDim2.new(0, 14, 0, 14),
+        Position = UDim2.new(0, 3, 0.5, 0),
+        AnchorPoint = Vector2.new(0, 0.5),
+        BackgroundColor3 = C.muted,
+        BorderSizePixel = 0,
+    }, track)
+    corner(knob, UDim.new(1, 0))
+
+    local state = default and true or false
+    local function apply()
+        track.BackgroundColor3 = state and C.purple or Color3.fromRGB(34, 28, 46)
+        knob.BackgroundColor3 = state and Color3.fromRGB(255, 255, 255) or C.muted
+        knob.Position = state and UDim2.new(1, -17, 0.5, 0) or UDim2.new(0, 3, 0.5, 0)
+        if onChange then onChange(state) end
+    end
+    apply()
+
+    local btn = new("TextButton", {
+        Size = UDim2.new(1, 0, 1, 0),
+        BackgroundTransparency = 1,
+        Text = "",
+    }, row)
+    btn.MouseButton1Click:Connect(function()
+        state = not state
+        apply()
+    end)
+    btn.TouchTap:Connect(function()
+        state = not state
+        apply()
+    end)
+    return row
+end
+
+local function makeSlider(parent, y, label, minVal, maxVal, default, onChange)
+    local row = new("Frame", {
+        Size = UDim2.new(1, 0, 0, 58),
+        Position = UDim2.new(0, 0, 0, y),
+        BackgroundColor3 = C.item,
+        BorderSizePixel = 0,
+    }, parent)
+    corner(row, UDim.new(0, 10))
+    border(row, C.stroke)
+
+    new("TextLabel", {
+        Size = UDim2.new(1, -100, 0, 24),
+        Position = UDim2.new(0, 14, 0, 8),
+        BackgroundTransparency = 1,
+        Font = FONT_M,
+        Text = label,
+        TextSize = 12,
+        TextColor3 = C.text,
+        TextXAlignment = Enum.TextXAlignment.Left,
+    }, row)
+
+    local valueLbl = new("TextLabel", {
+        Size = UDim2.new(0, 80, 0, 24),
+        Position = UDim2.new(1, -94, 0, 8),
+        BackgroundTransparency = 1,
+        Font = FONT_M,
+        Text = "",
+        TextSize = 12,
+        TextColor3 = C.purple2,
+        TextXAlignment = Enum.TextXAlignment.Right,
+    }, row)
+
+    local bar = new("Frame", {
+        Size = UDim2.new(1, -28, 0, 6),
+        Position = UDim2.new(0, 14, 0, 38),
+        BackgroundColor3 = Color3.fromRGB(34, 28, 46),
+        BorderSizePixel = 0,
+    }, row)
+    corner(bar, UDim.new(1, 0))
+
+    local fill = new("Frame", {
+        Size = UDim2.new(0, 0, 1, 0),
+        BackgroundColor3 = C.purple,
+        BorderSizePixel = 0,
+    }, bar)
+    corner(fill, UDim.new(1, 0))
+    new("UIGradient", {
+        Color = ColorSequence.new(C.purple, C.purple2),
+    }, fill)
+
+    local knob = new("Frame", {
+        Size = UDim2.new(0, 14, 0, 14),
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.new(0, 0, 0.5, 0),
+        BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+        BorderSizePixel = 0,
+    }, bar)
+    corner(knob, UDim.new(1, 0))
+
+    local value = default
+    local function setValue(v, silent)
+        value = math.clamp(v, minVal, maxVal)
+        local a = (value - minVal) / (maxVal - minVal)
+        fill.Size = UDim2.new(a, 0, 1, 0)
+        knob.Position = UDim2.new(a, 0, 0.5, 0)
+        valueLbl.Text = string.format("%.2f", value)
+        if not silent and onChange then onChange(value) end
+    end
+    setValue(default, true)
+
+    local dragging = false
+    local function fromInput(pos)
+        local ap = bar.AbsolutePosition
+        local as = bar.AbsoluteSize
+        if as.X <= 0 then return end
+        local a = (pos.X - ap.X) / as.X
+        setValue(minVal + a * (maxVal - minVal))
+    end
+
+    bar.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            fromInput(input.Position)
+        end
+    end)
+    bind(UserInputService.InputChanged, function(input)
+        if not dragging then return end
+        if input.UserInputType == Enum.UserInputType.MouseMovement
+        or input.UserInputType == Enum.UserInputType.Touch then
+            fromInput(input.Position)
+        end
+    end)
+    bind(UserInputService.InputEnded, function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = false
+        end
+    end)
+
+    return row
+end
+
+------------------------------------------------------------------------
+-- PÁGINAS
+------------------------------------------------------------------------
+local pages = {}
+local function makePage(name)
+    local p = new("Frame", {
+        Size = UDim2.new(1, -28, 1, -28),
+        Position = UDim2.new(0, 14, 0, 14),
+        BackgroundTransparency = 1,
+        Visible = false,
+    }, content)
+    pages[name] = p
+    return p
+end
+
+local function pageHeader(parent, title, sub)
+    new("TextLabel", {
+        Size = UDim2.new(1, 0, 0, 22),
+        BackgroundTransparency = 1,
+        Font = FONT_B,
+        Text = title,
+        TextSize = 15,
+        TextColor3 = C.text,
+        TextXAlignment = Enum.TextXAlignment.Left,
+    }, parent)
+    new("TextLabel", {
+        Size = UDim2.new(1, 0, 0, 16),
+        Position = UDim2.new(0, 0, 0, 22),
+        BackgroundTransparency = 1,
+        Font = FONT,
+        Text = sub or "",
+        TextSize = 11,
+        TextColor3 = C.muted,
+        TextXAlignment = Enum.TextXAlignment.Left,
+    }, parent)
+end
+
+local function card(parent, y, h, title, desc, tag)
+    local c = new("Frame", {
+        Size = UDim2.new(1, 0, 0, h),
+        Position = UDim2.new(0, 0, 0, y),
+        BackgroundColor3 = C.item,
+        BorderSizePixel = 0,
+    }, parent)
+    corner(c, UDim.new(0, 10))
+    border(c, C.stroke)
+    new("TextLabel", {
+        Size = UDim2.new(1, -28, 0, 18),
+        Position = UDim2.new(0, 14, 0, 12),
+        BackgroundTransparency = 1,
+        Font = FONT_B,
+        Text = title,
+        TextSize = 13,
+        TextColor3 = C.text,
+        TextXAlignment = Enum.TextXAlignment.Left,
+    }, c)
+    new("TextLabel", {
+        Size = UDim2.new(1, -28, 0, 16),
+        Position = UDim2.new(0, 14, 0, 32),
+        BackgroundTransparency = 1,
+        Font = FONT,
+        Text = desc or "",
+        TextSize = 11,
+        TextColor3 = C.muted,
+        TextXAlignment = Enum.TextXAlignment.Left,
+    }, c)
+    if tag then
+        local pillTag = new("Frame", {
+            Size = UDim2.new(0, 74, 0, 20),
+            Position = UDim2.new(1, -88, 0, 12),
+            BackgroundColor3 = Color3.fromRGB(45, 32, 69),
+            BorderSizePixel = 0,
+        }, c)
+        corner(pillTag, UDim.new(1, 0))
+        new("TextLabel", {
+            Size = UDim2.new(1, 0, 1, 0),
+            BackgroundTransparency = 1,
+            Font = FONT_M,
+            Text = tag,
+            TextSize = 10,
+            TextColor3 = C.purple2,
+        }, pillTag)
+    end
+    return c
+end
+
+-- INÍCIO --------------------------------------------------------------
+local pInicio = makePage("inicio")
+pageHeader(pInicio, "Início", "black hub · volleyball legends")
+
+local hero = new("Frame", {
+    Size = UDim2.new(1, 0, 0, 86),
+    Position = UDim2.new(0, 0, 0, 46),
+    BackgroundColor3 = Color3.fromRGB(23, 16, 36),
+    BorderSizePixel = 0,
+}, pInicio)
+corner(hero, UDim.new(0, 12))
+border(hero, C.purple, 1, 0.55)
+new("UIGradient", {
+    Rotation = 20,
+    Color = ColorSequence.new(Color3.fromRGB(40, 24, 66), Color3.fromRGB(14, 10, 22)),
+}, hero)
+new("TextLabel", {
+    Size = UDim2.new(1, -28, 0, 24),
+    Position = UDim2.new(0, 16, 0, 14),
+    BackgroundTransparency = 1,
+    Font = FONT_B,
+    Text = "BLACK HUB",
+    TextSize = 19,
+    TextColor3 = C.text,
+    TextXAlignment = Enum.TextXAlignment.Left,
+}, hero)
+new("TextLabel", {
+    Size = UDim2.new(1, -28, 0, 18),
+    Position = UDim2.new(0, 16, 0, 38),
+    BackgroundTransparency = 1,
+    Font = FONT,
+    Text = "interface carregada · v1.0",
+    TextSize = 11,
+    TextColor3 = C.muted,
+    TextXAlignment = Enum.TextXAlignment.Left,
+}, hero)
+local dot = new("Frame", {
+    Size = UDim2.new(0, 8, 0, 8),
+    Position = UDim2.new(0, 17, 0, 63),
+    BackgroundColor3 = C.green,
+    BorderSizePixel = 0,
+}, hero)
+corner(dot, UDim.new(1, 0))
+new("TextLabel", {
+    Size = UDim2.new(1, -40, 0, 16),
+    Position = UDim2.new(0, 32, 0, 59),
+    BackgroundTransparency = 1,
+    Font = FONT_M,
+    Text = "online",
+    TextSize = 10,
+    TextColor3 = C.green,
+    TextXAlignment = Enum.TextXAlignment.Left,
+}, hero)
+
+card(pInicio, 142, 64, "Executor", "Arceus X · mobile", "OK")
+card(pInicio, 216, 64, "Tema", "preto & roxo", "UI")
+
+-- SCRIPTS ------------------------------------------------------------
+local pScripts = makePage("scripts")
+pageHeader(pScripts, "Scripts", "módulos do hub")
+
+makeToggle(pScripts, 46, "Auto Spike", false, function() end)
+makeToggle(pScripts, 104, "ESP Jogadores", false, function() end)
+makeToggle(pScripts, 162, "Auto Farm", false, function() end)
+new("TextLabel", {
+    Size = UDim2.new(1, 0, 0, 16),
+    Position = UDim2.new(0, 4, 0, 218),
+    BackgroundTransparency = 1,
+    Font = FONT,
+    Text = "somente visual · nenhuma função ativa",
+    TextSize = 10,
+    TextColor3 = C.muted,
+    TextXAlignment = Enum.TextXAlignment.Left,
+}, pScripts)
+
+-- CONFIG -------------------------------------------------------------
+local pConfig = makePage("config")
+pageHeader(pConfig, "Configurações", "ajustes da interface")
+
+makeSlider(pConfig, 46, "Escala da interface", 0.6, 1.4, 1, function(v)
+    userScale = v
+    fitScale()
+end)
+makeSlider(pConfig, 112, "Velocidade do giro", 0, 4, 1.4, function(v)
+    spinSpeed = v
+end)
+makeToggle(pConfig, 178, "Girar avatar", true, function(on)
+    spinning = on
+end)
+
+-- JOGO ---------------------------------------------------------------
+local pJogo = makePage("jogo")
+pageHeader(pJogo, "Jogo", "volleyball legends")
+card(pJogo, 46, 64, "Modo", "partidas rápidas · treino", "LIVE")
+card(pJogo, 120, 64, "Servidor", "conectado ao servidor atual", "PING")
+card(pJogo, 194, 64, "Conta", LP.Name or "jogador", "YOU")
+
+-- LOJA ---------------------------------------------------------------
+local pLoja = makePage("loja")
+pageHeader(pLoja, "Loja", "conteúdo do black hub")
+card(pLoja, 46, 64, "Robux", "pacotes disponíveis no jogo", "SHOP")
+card(pLoja, 120, 64, "Gamepasses", "itens exclusivos", "STORE")
+card(pLoja, 194, 64, "Discord", "discord.gg/R4A3E3qes", "JOIN")
+
+------------------------------------------------------------------------
+-- ABAS
+------------------------------------------------------------------------
+local TABS = {
+    { key = "inicio",  icon = "file-text",       glyph = "▤" },
+    { key = "scripts", icon = "mouse-pointer-2", glyph = "➤" },
+    { key = "config",  icon = "settings",        glyph = "⚙" },
+    { key = "jogo",    icon = "gamepad-2",       glyph = "▭" },
+    { key = "loja",    icon = "shopping-cart",   glyph = "▦" },
+}
+
+local tabButtons = {}
+local function selectTab(key)
+    for _, p in pairs(pages) do
+        p.Visible = false
+    end
+    if pages[key] then pages[key].Visible = true end
+    for _, tb in ipairs(tabButtons) do
+        local on = (tb.key == key)
+        tb.btn.BackgroundColor3 = on and C.item or C.rail
+        local col = on and C.text or C.muted
+        tb.slot.img.ImageColor3 = col
+        tb.slot.txt.TextColor3 = col
+        tb.bar.Visible = on
+    end
+end
+
+local iconSlots = {}
+local function makeIcon(parent, name, glyph, color)
+    local img = new("ImageLabel", {
+        Size = UDim2.new(0, 19, 0, 19),
+        Position = UDim2.new(0.5, 0, 0.5, 0),
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        BackgroundTransparency = 1,
+        ImageTransparency = 1,
+        ImageColor3 = color,
+    }, parent)
+    local txt = new("TextLabel", {
+        Size = UDim2.new(1, 0, 1, 0),
+        BackgroundTransparency = 1,
+        Font = FONT_B,
+        Text = glyph,
+        TextSize = 15,
+        TextColor3 = color,
+    }, parent)
+    local slot = { img = img, txt = txt, name = name }
+    iconSlots[#iconSlots + 1] = slot
+    return slot
+end
+
+for i, t in ipairs(TABS) do
+    local btn = new("TextButton", {
+        Size = UDim2.new(0, 40, 0, 40),
+        Position = UDim2.new(0, 8, 0, 12 + (i - 1) * 46),
+        BackgroundColor3 = C.rail,
+        BorderSizePixel = 0,
+        Text = "",
+        AutoButtonColor = false,
+    }, rail)
+    corner(btn, UDim.new(0, 10))
+
+    local bar = new("Frame", {
+        Size = UDim2.new(0, 2, 0, 16),
+        Position = UDim2.new(0, 0, 0.5, 0),
+        AnchorPoint = Vector2.new(0, 0.5),
+        BackgroundColor3 = C.purple2,
+        BorderSizePixel = 0,
+        Visible = false,
+    }, btn)
+
+    local slot = makeIcon(btn, t.icon, t.glyph, C.muted)
+    tabButtons[#tabButtons + 1] = { btn = btn, slot = slot, bar = bar, key = t.key }
+
+    btn.MouseButton1Click:Connect(function() selectTab(t.key) end)
+    btn.TouchTap:Connect(function() selectTab(t.key) end)
+end
+selectTab("inicio")
+
+-- tenta carregar os ícones Lucide (mesmo estilo da referência)
+task.spawn(function()
+    local ok, Lucide = pcall(function()
+        return loadstring(game:HttpGet("https://github.com/latte-soft/lucide-roblox/releases/download/0.1.3/lucide-roblox.luau"))()
+    end)
+    if not ok or not Lucide then return end
+    for _, slot in ipairs(iconSlots) do
+        local ok2, asset = pcall(Lucide.GetAsset, slot.name, 19)
+        if ok2 and asset then
+            slot.img.Image = asset.Url
+            slot.img.ImageRectOffset = asset.ImageRectOffset
+            slot.img.ImageRectSize = asset.ImageRectSize
+            slot.img.ImageTransparency = 0
+            slot.txt.Visible = false
+        end
     end
 end)
 
 ------------------------------------------------------------------------
 -- DRAG
 ------------------------------------------------------------------------
-local function overControls(pos)
+local function overButton(pos)
     for _, b in ipairs({ xBtn, sqBtn }) do
         local ap, as = b.AbsolutePosition, b.AbsoluteSize
         if pos.X >= ap.X and pos.X <= ap.X + as.X
@@ -356,7 +975,7 @@ local dragging, startInput, startPos = false, nil, nil
 header.InputBegan:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.MouseButton1
     or input.UserInputType == Enum.UserInputType.Touch then
-        if overControls(input.Position) then return end
+        if overButton(input.Position) then return end
         dragging = true
         startInput = input.Position
         startPos = main.Position
@@ -367,7 +986,7 @@ header.InputBegan:Connect(function(input)
         end)
     end
 end)
-UserInputService.InputChanged:Connect(function(input)
+bind(UserInputService.InputChanged, function(input)
     if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement
     or input.UserInputType == Enum.UserInputType.Touch) then
         local d = input.Position - startInput
@@ -382,11 +1001,13 @@ end)
 -- AÇÕES
 ------------------------------------------------------------------------
 local maxed = false
-sqBtn.MouseButton1Click:Connect(function()
+local function toggleMax()
     maxed = not maxed
     main.Size = maxed and MAX_SIZE or NORMAL_SIZE
     fitScale()
-end)
+end
+sqBtn.MouseButton1Click:Connect(toggleMax)
+sqBtn.TouchTap:Connect(toggleMax)
 
 ------------------------------------------------------------------------
 -- UNLOAD
@@ -402,6 +1023,7 @@ local function Unload()
 end
 
 xBtn.MouseButton1Click:Connect(Unload)
+xBtn.TouchTap:Connect(Unload)
 GENV.BlackHub = { Unload = Unload }
 
 print("[BLACK HUB] interface carregada")
