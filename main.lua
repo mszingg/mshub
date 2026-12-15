@@ -882,32 +882,87 @@ pageHeader(pCombate, "Combate", "esp · predictor · hitbox")
 local hubAlive = true
 
 ------------------------------------------------------------------------
--- BOLA
+-- DETECCAO DA BOLA
 ------------------------------------------------------------------------
-local function isBallPart(part)
-    if not part or not part:IsA("BasePart") then return false end
-    local n = string.lower(part.Name)
-    if not (string.find(n, "ball", 1, true)
-        or string.find(n, "volley", 1, true)
-        or string.find(n, "bola", 1, true)) then
-        return false
+local BALL_WORDS = { "ball", "volley", "bola", "sphere", "esfera", "vball" }
+
+local function looksLikeBall(name)
+    if not name or name == "" then return false end
+    local n = string.lower(name)
+    for _, w in ipairs(BALL_WORDS) do
+        if string.find(n, w, 1, true) then return true end
     end
+    return false
+end
+
+local function inCharacter(part)
     local m = part:FindFirstAncestorOfClass("Model")
     while m do
-        if Players:GetPlayerFromCharacter(m) then return false end
+        if Players:GetPlayerFromCharacter(m) then return true end
         local parent = m.Parent
         m = parent and parent:FindFirstAncestorOfClass("Model") or nil
     end
-    return true
+    return false
+end
+
+local BAD_WORDS = { "spawn", "particle", "effect", "trigger", "zone", "marker", "goal", "decor" }
+
+local function isBallPart(part)
+    if not part or not part:IsA("BasePart") then return false end
+    if inCharacter(part) then return false end
+
+    local lower = string.lower(part.Name)
+    for _, bad in ipairs(BAD_WORDS) do
+        if string.find(lower, bad, 1, true) then return false end
+    end
+
+    local small = part.Size.X <= 12 and part.Size.Y <= 12 and part.Size.Z <= 12
+
+    if looksLikeBall(part.Name) and small then return true end
+
+    if part:IsA("MeshPart") and part.MeshId ~= "" then
+        if string.find(string.lower(part.MeshId), "ball", 1, true) and small then
+            return true
+        end
+    end
+    local sm = part:FindFirstChildOfClass("SpecialMesh")
+    if sm and sm.MeshId ~= "" and small then
+        if string.find(string.lower(sm.MeshId), "ball", 1, true) then
+            return true
+        end
+    end
+
+    -- nome do model/folder pai (ex: Model "Ball" com parte "Handle")
+    if small then
+        local a = part.Parent
+        local depth = 0
+        while a and a ~= Workspace and depth < 4 do
+            if looksLikeBall(a.Name) then return true end
+            a = a.Parent
+            depth = depth + 1
+        end
+    end
+    return false
 end
 
 local function findBall()
+    local best, bestScore = nil, -999
     for _, d in ipairs(Workspace:GetDescendants()) do
         if d:IsA("BasePart") and isBallPart(d) then
-            return d
+            local score = 0
+            local n = string.lower(d.Name)
+            if n == "ball" or n == "volleyball" or n == "bola" then
+                score = score + 8
+            end
+            if not d.Anchored then score = score + 6 end
+            if d.AssemblyLinearVelocity.Magnitude > 0.5 then score = score + 4 end
+            if d:IsA("MeshPart") then score = score + 1 end
+            if score > bestScore then
+                best, bestScore = d, score
+            end
         end
     end
-    return nil
+    return best
 end
 
 local ballRef = nil
@@ -920,36 +975,48 @@ local function getBall()
 end
 
 ------------------------------------------------------------------------
--- HITBOX DA BOLA
+-- HITBOX DA BOLA (tamanho + cor + opacidade)
 ------------------------------------------------------------------------
-local hitbox = { on = false, size = 12, saved = {} }
+local hitbox = {
+    on = false,
+    size = 12,
+    opacity = 0.6,
+    color = Color3.fromRGB(168, 85, 247),
+    saved = {},
+}
+
+local function applyHitbox()
+    local ball = getBall()
+    if not ball then return end
+    local rec = hitbox.saved[ball]
+    if not rec then
+        rec = { size = ball.Size, color = ball.Color, transparency = ball.Transparency }
+        hitbox.saved[ball] = rec
+    end
+    local base = rec.size
+    local v = math.max(hitbox.size, base.X, base.Y, base.Z)
+    pcall(function()
+        ball.Size = Vector3.new(v, v, v)
+        ball.Color = hitbox.color
+        ball.Transparency = 1 - hitbox.opacity
+    end)
+end
 
 local function restoreHitbox()
-    for part, size in pairs(hitbox.saved) do
+    for part, rec in pairs(hitbox.saved) do
         if part and part.Parent then
-            pcall(function() part.Size = size end)
+            pcall(function()
+                part.Size = rec.size
+                part.Color = rec.color
+                part.Transparency = rec.transparency
+            end)
         end
     end
     hitbox.saved = {}
 end
 
-local function applyHitbox()
-    local ball = getBall()
-    if not ball then return end
-    if hitbox.saved[ball] == nil then
-        hitbox.saved[ball] = ball.Size
-    end
-    local base = hitbox.saved[ball]
-    local v = math.max(hitbox.size, base.X, base.Y, base.Z)
-    if math.abs(ball.Size.X - v) > 0.05 then
-        pcall(function()
-            ball.Size = Vector3.new(v, v, v)
-        end)
-    end
-end
-
 ------------------------------------------------------------------------
--- ESP: LINHA ATÉ A CABEÇA
+-- ESP: LINHA DA CABEÇA ATÉ A BOLA
 ------------------------------------------------------------------------
 local esp = { on = false, lines = {} }
 
@@ -963,9 +1030,9 @@ local function getLine(plr)
     if l then return l end
     if not drawingOk then return nil end
     l = Drawing.new("Line")
-    l.Thickness = 1.5
-    l.Color = C.purple2
-    l.Transparency = 0.65
+    l.Thickness = 3
+    l.Color = Color3.fromRGB(168, 85, 247)
+    l.Transparency = 0.35
     l.Visible = false
     esp.lines[plr] = l
     return l
@@ -981,7 +1048,9 @@ end
 local function updateEsp()
     local camera = Workspace.CurrentCamera
     if not camera then return end
-    local vp = camera.ViewportSize
+    local ball = getBall()
+    local ballPos = ball and ball.Position or nil
+
     for _, plr in ipairs(Players:GetPlayers()) do
         local line = getLine(plr)
         if line then
@@ -989,11 +1058,12 @@ local function updateEsp()
             if plr ~= LP and plr.Character then
                 head = plr.Character:FindFirstChild("Head")
             end
-            if head then
-                local sp, onScreen = camera:WorldToViewportPoint(head.Position)
-                line.From = Vector2.new(vp.X * 0.5, vp.Y)
-                line.To = Vector2.new(sp.X, sp.Y)
-                line.Visible = onScreen
+            if head and ballPos then
+                local hsp, hOn = camera:WorldToViewportPoint(head.Position)
+                local bsp, bOn = camera:WorldToViewportPoint(ballPos)
+                line.From = Vector2.new(hsp.X, hsp.Y)
+                line.To = Vector2.new(bsp.X, bsp.Y)
+                line.Visible = (hOn or bOn)
             else
                 line.Visible = false
             end
@@ -1010,7 +1080,7 @@ bind(Players.PlayerRemoving, function(plr)
 end)
 
 ------------------------------------------------------------------------
--- BALL PREDICTOR (onde a bola vai cair)
+-- BALL PREDICTOR (marcação de onde a bola cai)
 ------------------------------------------------------------------------
 local predict = { on = false, pad = nil, beam = nil }
 local rayParams = RaycastParams.new()
@@ -1036,10 +1106,11 @@ local function ensureMarkers()
             CanCollide = false,
             CanQuery = false,
             CanTouch = false,
+            CastShadow = false,
             Material = Enum.Material.Neon,
-            Color = C.purple2,
-            Transparency = 0.35,
-            Size = Vector3.new(3.6, 0.12, 3.6),
+            Color = Color3.fromRGB(168, 85, 247),
+            Transparency = 0.2,
+            Size = Vector3.new(4.5, 0.15, 4.5),
             TopSurface = Enum.SurfaceType.Smooth,
             BottomSurface = Enum.SurfaceType.Smooth,
             Parent = Workspace,
@@ -1052,10 +1123,11 @@ local function ensureMarkers()
             CanCollide = false,
             CanQuery = false,
             CanTouch = false,
+            CastShadow = false,
             Material = Enum.Material.Neon,
-            Color = C.purple,
-            Transparency = 0.6,
-            Size = Vector3.new(0.16, 9, 0.16),
+            Color = Color3.fromRGB(139, 92, 246),
+            Transparency = 0.55,
+            Size = Vector3.new(0.2, 12, 0.2),
             Parent = Workspace,
         })
     end
@@ -1095,19 +1167,33 @@ local function updatePredict()
     local final = (snap and snap.Position) or land
 
     ensureMarkers()
-    predict.pad.CFrame = CFrame.new(final + Vector3.new(0, 0.1, 0))
-    predict.beam.CFrame = CFrame.new(final + Vector3.new(0, 4.5, 0))
+    predict.pad.CFrame = CFrame.new(final + Vector3.new(0, 0.12, 0))
+    predict.beam.CFrame = CFrame.new(final + Vector3.new(0, 6, 0))
 end
+
+------------------------------------------------------------------------
+-- CONTEUDO ROLAVEL
+------------------------------------------------------------------------
+local pScroll = new("ScrollingFrame", {
+    Size = UDim2.new(1, 0, 1, -44),
+    Position = UDim2.new(0, 0, 0, 44),
+    BackgroundTransparency = 1,
+    BorderSizePixel = 0,
+    CanvasSize = UDim2.new(0, 0, 0, 470),
+    ScrollBarThickness = 3,
+    ScrollBarImageColor3 = C.purple,
+    ScrollingDirection = Enum.ScrollingDirection.Y,
+}, pCombate)
 
 ------------------------------------------------------------------------
 -- STATUS
 ------------------------------------------------------------------------
 local statusRow = new("Frame", {
-    Size = UDim2.new(1, 0, 0, 48),
-    Position = UDim2.new(0, 0, 0, 250),
+    Size = UDim2.new(1, 0, 0, 44),
+    Position = UDim2.new(0, 0, 0, 340),
     BackgroundColor3 = C.item,
     BorderSizePixel = 0,
-}, pCombate)
+}, pScroll)
 corner(statusRow, UDim.new(0, 10))
 border(statusRow, C.stroke)
 
@@ -1138,39 +1224,45 @@ local function refreshStatus()
         for _ in pairs(esp.lines) do n = n + 1 end
         bits[#bits + 1] = "esp: " .. n .. (n == 1 and " linha" or " linhas")
     end
-    if predict.on then
-        bits[#bits + 1] = "predictor"
-    end
-    if hitbox.on then
-        bits[#bits + 1] = "hitbox " .. math.floor(hitbox.size) .. " studs"
-    end
+    if predict.on then bits[#bits + 1] = "predictor" end
+    if hitbox.on then bits[#bits + 1] = "hitbox " .. math.floor(hitbox.size) end
+
     if #bits == 0 then
         statusDot.BackgroundColor3 = C.muted
         statusLbl.TextColor3 = C.muted
         statusLbl.Text = "tudo desativado"
         return
     end
-    statusDot.BackgroundColor3 = C.green
-    statusLbl.TextColor3 = C.green
+
+    local ball = getBall()
+    if ball then
+        bits[#bits + 1] = "bola: " .. ball.Name
+        statusDot.BackgroundColor3 = C.green
+        statusLbl.TextColor3 = C.green
+    else
+        bits[#bits + 1] = "bola nao encontrada"
+        statusDot.BackgroundColor3 = C.purple2
+        statusLbl.TextColor3 = C.purple2
+    end
     statusLbl.Text = table.concat(bits, " · ")
 end
 
 ------------------------------------------------------------------------
 -- CONTROLES
 ------------------------------------------------------------------------
-makeToggle(pCombate, 44, "ESP cabeça (linha)", false, function(on)
+makeToggle(pScroll, 0, "ESP cabeça → bola (linha)", false, function(on)
     esp.on = on
     if not on then clearEsp() end
     refreshStatus()
 end, 44)
 
-makeToggle(pCombate, 92, "Ball predictor", false, function(on)
+makeToggle(pScroll, 52, "Ball predictor", false, function(on)
     predict.on = on
     if not on then hidePredict() end
     refreshStatus()
 end, 44)
 
-makeToggle(pCombate, 140, "Expandir hitbox da bola", false, function(on)
+makeToggle(pScroll, 104, "Expandir hitbox da bola", false, function(on)
     hitbox.on = on
     if not on then
         restoreHitbox()
@@ -1180,7 +1272,7 @@ makeToggle(pCombate, 140, "Expandir hitbox da bola", false, function(on)
     refreshStatus()
 end, 44)
 
-makeSlider(pCombate, 188, "Tamanho da hitbox (studs)", 1, 60, 12, function(v)
+makeSlider(pScroll, 156, "Tamanho da hitbox (studs)", 1, 60, 12, function(v)
     hitbox.size = v
     if hitbox.on then
         applyHitbox()
@@ -1188,23 +1280,95 @@ makeSlider(pCombate, 188, "Tamanho da hitbox (studs)", 1, 60, 12, function(v)
     end
 end)
 
+-- cor da hitbox
+new("TextLabel", {
+    Size = UDim2.new(1, 0, 0, 16),
+    Position = UDim2.new(0, 4, 0, 222),
+    BackgroundTransparency = 1,
+    Font = FONT_M,
+    Text = "Cor da hitbox",
+    TextSize = 11,
+    TextColor3 = C.muted,
+    TextXAlignment = Enum.TextXAlignment.Left,
+}, pScroll)
+
+local swatchRow = new("Frame", {
+    Size = UDim2.new(1, 0, 0, 30),
+    Position = UDim2.new(0, 2, 0, 240),
+    BackgroundTransparency = 1,
+}, pScroll)
+
+local PALETTE = {
+    Color3.fromRGB(168, 85, 247),
+    Color3.fromRGB(236, 72, 153),
+    Color3.fromRGB(34, 211, 238),
+    Color3.fromRGB(74, 222, 128),
+    Color3.fromRGB(250, 204, 21),
+    Color3.fromRGB(248, 113, 113),
+}
+local swatches = {}
+
+local function setPalette(col)
+    hitbox.color = col
+    for _, sw in ipairs(swatches) do
+        local on = (sw.color == col)
+        sw.stroke.Color = on and Color3.fromRGB(255, 255, 255) or C.stroke
+        sw.stroke.Thickness = on and 2 or 1
+    end
+    if hitbox.on then applyHitbox() end
+end
+
+for i, col in ipairs(PALETTE) do
+    local b = new("TextButton", {
+        Size = UDim2.new(0, 28, 0, 28),
+        Position = UDim2.new(0, (i - 1) * 36, 0, 0),
+        BackgroundColor3 = col,
+        BorderSizePixel = 0,
+        Text = "",
+        AutoButtonColor = false,
+    }, swatchRow)
+    corner(b, UDim.new(0, 8))
+    local st = new("UIStroke", { Color = C.stroke, Thickness = 1 }, b)
+    swatches[#swatches + 1] = { btn = b, color = col, stroke = st }
+    onClick(b, function() setPalette(col) end)
+end
+setPalette(hitbox.color)
+
+makeSlider(pScroll, 276, "Opacidade da hitbox", 0, 1, 0.6, function(v)
+    hitbox.opacity = v
+    if hitbox.on then applyHitbox() end
+end)
+
+new("TextLabel", {
+    Size = UDim2.new(1, 0, 0, 16),
+    Position = UDim2.new(0, 4, 0, 396),
+    BackgroundTransparency = 1,
+    Font = FONT,
+    Text = "linha sai da cabeça · marcação no chão onde a bola cai",
+    TextSize = 10,
+    TextColor3 = C.muted,
+    TextXAlignment = Enum.TextXAlignment.Left,
+}, pScroll)
+
 ------------------------------------------------------------------------
 -- LOOPS
 ------------------------------------------------------------------------
+local frameCount = 0
 bind(RunService.RenderStepped, function()
+    frameCount = frameCount + 1
     if esp.on then updateEsp() end
     if predict.on then updatePredict() end
+    if hitbox.on and frameCount % 3 == 0 then
+        applyHitbox()
+    end
 end)
 
 task.spawn(function()
     while hubAlive do
-        if hitbox.on then
-            applyHitbox()
-        end
         if esp.on or predict.on or hitbox.on then
             refreshStatus()
         end
-        task.wait(0.4)
+        task.wait(0.5)
     end
 end)
 
