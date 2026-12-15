@@ -1880,7 +1880,8 @@ do
     local SIM = { step = 0.08, maxT = 3.6, hz = 12, maxBounces = 3, minSpeed = 3 }
 
     local esp = { head = false, pred = false, thick = 10, range = 60 }
-    local headParts = {}   -- linha 3D (Part): some atras de paredes, como no jogo
+    local headParts = {}   -- holders (Part) de cada jogador
+    local headFx = {}      -- Beam 3D + ponto no impacto: some atras de paredes
     local pad, padFx = nil, nil
     local pred = { pts = {}, land = nil, lastSim = 0, lastPos = nil, lastT = 0, vel = Vector3.new(0, 0, 0), lastBall = nil }
 
@@ -1906,48 +1907,99 @@ do
     headParams.IgnoreWater = true
 
     local function hideHead()
-        for _, p in pairs(headParts) do
-            pcall(function() p.Transparency = 1 end)
+        for _, fx in pairs(headFx) do
+            pcall(function()
+                fx.beam.Enabled = false
+                fx.dot.Transparency = 1
+            end)
         end
+    end
+
+    local function makeHeadFx(plr)
+        local holder = new("Part", {
+            Name = "FusionHeadline",
+            Anchored = true,
+            CanCollide = false,
+            CanQuery = false,
+            CanTouch = false,
+            CastShadow = false,
+            Transparency = 1,
+            Size = Vector3.new(0.2, 0.2, 0.2),
+            Parent = Workspace,
+        })
+        local a0 = new("Attachment", {}, holder)
+        local a1 = new("Attachment", {}, holder)
+        local beam = new("Beam", {
+            Attachment0 = a0,
+            Attachment1 = a1,
+            FaceCamera = true,
+            Segments = 1,
+            LightEmission = 1,
+            LightInfluence = 0,
+            Brightness = 2,
+            ZOffset = 0,
+            Enabled = false,
+            Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), C.purple2),
+            Transparency = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 0.05),
+                NumberSequenceKeypoint.new(0.6, 0.25),
+                NumberSequenceKeypoint.new(1, 0.7),
+            }),
+        }, holder)
+        local dot = new("Part", {
+            Name = "FusionHeadlineDot",
+            Shape = Enum.PartType.Ball,
+            Anchored = true,
+            CanCollide = false,
+            CanQuery = false,
+            CanTouch = false,
+            CastShadow = false,
+            Material = Enum.Material.Neon,
+            Color = C.purple2,
+            Transparency = 1,
+            Size = Vector3.new(0.5, 0.5, 0.5),
+            Parent = holder,
+        })
+        headParts[plr] = holder
+        headFx[plr] = { a0 = a0, a1 = a1, beam = beam, dot = dot }
+        return headFx[plr]
     end
 
     local function updateHead()
         pcall(function() headParams.FilterDescendantsInstances = excludeList() end)
-        local th = esp.thick * 0.06           -- espessura em studs
+        local w = esp.thick * 0.04            -- largura em studs
         for _, plr in ipairs(Players:GetPlayers()) do
             if plr ~= LP then
                 local ch = plr.Character
                 local head = ch and ch:FindFirstChild("Head")
-                local part = headParts[plr]
+                local fx = headFx[plr]
                 local shown = false
                 if head and head:IsA("BasePart") then
                     local d = head.CFrame.LookVector
-                    local o = head.Position + d * 0.7
+                    local o = head.Position + d * 0.8
                     local hit = Workspace:Raycast(o, d * esp.range, headParams)
                     local e = hit and hit.Position or (o + d * esp.range)
-                    local len = (e - o).Magnitude
-                    if len > 0.3 then
-                        if not (part and part.Parent) then
-                            part = new("Part", {
-                                Name = "FusionHeadline",
-                                Anchored = true,
-                                CanCollide = false,
-                                CanQuery = false,
-                                CanTouch = false,
-                                CastShadow = false,
-                                Material = Enum.Material.Neon,
-                                Color = C.purple2,
-                                Parent = Workspace,
-                            })
-                            headParts[plr] = part
+                    if (e - o).Magnitude > 0.3 then
+                        if not (fx and fx.beam.Parent) then fx = makeHeadFx(plr) end
+                        fx.a0.WorldPosition = o
+                        fx.a1.WorldPosition = e
+                        fx.beam.Width0 = w
+                        fx.beam.Width1 = w * 0.55
+                        fx.beam.Enabled = true
+                        if hit then
+                            fx.dot.Size = Vector3.new(w * 2, w * 2, w * 2)
+                            fx.dot.Position = e
+                            fx.dot.Transparency = 0.15
+                        else
+                            fx.dot.Transparency = 1
                         end
-                        part.Transparency = 0.55
-                        part.Size = Vector3.new(th, th, len)
-                        part.CFrame = CFrame.lookAt(o:Lerp(e, 0.5), e)
                         shown = true
                     end
                 end
-                if part and not shown then part.Transparency = 1 end
+                if fx and not shown then
+                    fx.beam.Enabled = false
+                    fx.dot.Transparency = 1
+                end
             end
         end
     end
@@ -2032,7 +2084,7 @@ do
 
         if pred.land then
             if not (pad and pad.Parent) then
-                -- 1 peca fina no chao com uma SurfaceGui: miolo suave + 3 aneis (onda de choque)
+                -- circulo simples no chao com o texto "prediction"
                 pad = new("Part", {
                     Name = "FusionPredictPad",
                     Anchored = true,
@@ -2041,7 +2093,7 @@ do
                     CanTouch = false,
                     CastShadow = false,
                     Transparency = 1,
-                    Size = Vector3.new(16, 0.05, 16),
+                    Size = Vector3.new(7, 0.05, 7),
                     Parent = Workspace,
                 })
                 local sg = new("SurfaceGui", {
@@ -2049,66 +2101,33 @@ do
                     SizingMode = Enum.SurfaceGuiSizingMode.FixedSize,
                     CanvasSize = Vector2.new(512, 512),
                     LightInfluence = 0,
+                    AlwaysOnTop = false,
                     Adornee = pad,
                 }, pad)
-                local function circle(thick)
-                    local f = new("Frame", {
-                        AnchorPoint = Vector2.new(0.5, 0.5),
-                        Position = UDim2.new(0.5, 0, 0.5, 0),
-                        Size = UDim2.new(0, 0, 0, 0),
-                        BackgroundTransparency = 1,
-                        BorderSizePixel = 0,
-                    }, sg)
-                    new("UICorner", { CornerRadius = UDim.new(0.5, 0) }, f)
-                    local st = new("UIStroke", { Thickness = thick, Transparency = 1 }, f)
-                    return { frame = f, stroke = st }
-                end
-                padFx = {
-                    glow = circle(26), core = circle(10),
-                    rings = { circle(14), circle(14) }, shards = {},
-                }
-                for i = 1, 9 do
-                    local f = new("Frame", {
-                        AnchorPoint = Vector2.new(0.5, 0.5),
-                        Position = UDim2.new(0.5, 0, 0.5, 0),
-                        Size = UDim2.new(0, 16, 0, 5),
-                        BackgroundColor3 = Color3.new(1, 1, 1),
-                        BackgroundTransparency = 1,
-                        BorderSizePixel = 0,
-                    }, sg)
-                    padFx.shards[i] = { frame = f, ang = (i / 9) * math.pi * 2 + (i % 2) * 0.35, spd = 0.75 + (i % 3) * 0.18 }
-                end
+                local circ = new("Frame", {
+                    AnchorPoint = Vector2.new(0.5, 0.5),
+                    Position = UDim2.new(0.5, 0, 0.5, 0),
+                    Size = UDim2.new(0.94, 0, 0.94, 0),
+                    BackgroundTransparency = 0.75,
+                    BorderSizePixel = 0,
+                }, sg)
+                new("UICorner", { CornerRadius = UDim.new(0.5, 0) }, circ)
+                local st = new("UIStroke", { Thickness = 10, Transparency = 0.1 }, circ)
+                local lbl = new("TextLabel", {
+                    AnchorPoint = Vector2.new(0.5, 0.5),
+                    Position = UDim2.new(0.5, 0, 0.5, 0),
+                    Size = UDim2.new(0.8, 0, 0.2, 0),
+                    BackgroundTransparency = 1,
+                    Text = "prediction",
+                    TextColor3 = Color3.new(1, 1, 1),
+                    TextScaled = true,
+                    Font = Enum.Font.GothamBold,
+                }, sg)
+                new("UIStroke", { Thickness = 3, Color = Color3.new(0, 0, 0), Transparency = 0.5 }, lbl)
+                padFx = { circ = circ, stroke = st }
             end
-            local t = nowMs() / 1000
-            local col = hitbox.color
-            local hot = col:Lerp(Color3.new(1, 1, 1), 0.55)       -- nucleo mais claro (brilho)
-            local pulse = 0.5 + 0.5 * math.sin(t * 7)
-            -- anel fixo no centro + brilho suave em volta
-            local cs = 512 * (0.2 + 0.015 * pulse)
-            padFx.core.frame.Size = UDim2.new(0, cs, 0, cs)
-            padFx.core.stroke.Color = hot
-            padFx.core.stroke.Transparency = 0.1
-            padFx.glow.frame.Size = UDim2.new(0, cs * 1.12, 0, cs * 1.12)
-            padFx.glow.stroke.Color = col
-            padFx.glow.stroke.Transparency = 0.78 + 0.1 * pulse
-            -- aneis grandes: nascem pequenos, abrem rapido e somem (ciclo ~0.6s)
-            for i, r in ipairs(padFx.rings) do
-                local ph = (t / 0.6 + (i - 1) / 2) % 1
-                local e = 1 - (1 - ph) ^ 2                          -- abre rapido no inicio
-                local sz = 512 * (0.2 + 0.8 * e)
-                r.frame.Size = UDim2.new(0, sz, 0, sz)
-                r.stroke.Color = col:Lerp(Color3.new(1, 1, 1), 0.25 * (1 - ph))
-                r.stroke.Thickness = 4 + 12 * (1 - ph)
-                r.stroke.Transparency = 0.15 + 0.85 * ph ^ 1.4
-            end
-            -- estilhacos brancos saindo do centro (renascem a cada ciclo)
-            local sp = (t / 0.6) % 1
-            for _, sh in ipairs(padFx.shards) do
-                local d = 512 * (0.05 + 0.4 * sp * sh.spd)
-                sh.frame.Position = UDim2.new(0.5, math.cos(sh.ang) * d, 0.5, math.sin(sh.ang) * d)
-                sh.frame.Rotation = math.deg(sh.ang) + 40 * sp
-                sh.frame.BackgroundTransparency = 0.1 + 0.9 * sp ^ 1.5
-            end
+            padFx.circ.BackgroundColor3 = hitbox.color
+            padFx.stroke.Color = hitbox.color
             pad.CFrame = CFrame.new(pred.land + Vector3.new(0, 0.08, 0))
         elseif pad then
             pcall(function() pad:Destroy() end)
@@ -2141,6 +2160,7 @@ do
         if p then
             pcall(function() p:Destroy() end)
             headParts[plr] = nil
+            headFx[plr] = nil
         end
     end)
 
@@ -2163,6 +2183,7 @@ do
     UIX.espCleanup = function()
         for _, p in pairs(headParts) do pcall(function() p:Destroy() end) end
         headParts = {}
+        headFx = {}
         if pad then
             pcall(function() pad:Destroy() end)
             pad = nil
