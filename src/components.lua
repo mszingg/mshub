@@ -391,6 +391,7 @@ end
 -- PAGINAS (vazias por enquanto) --------------------------------------
 UIX.alive = true
 
+makePage("main")
 local pCombate = makePage("combate")
 for _, key in ipairs({ "esp", "spins", "misc", "config" }) do
     makePage(key)

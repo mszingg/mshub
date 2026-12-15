@@ -19,7 +19,7 @@
 local GENV = (getgenv and getgenv()) or _G
 local REF = GENV.FUSION_REF or "main"
 local BASE = "https://raw.githubusercontent.com/mszingg/mshub/" .. REF .. "/src/"
-local ORDER = { "core", "interface", "components", "hitbox", "esp", "misc", "tabs", "unload" }
+local ORDER = { "core", "interface", "components", "hitbox", "esp", "farm", "misc", "tabs", "unload" }
 
 local F = {}
 
@@ -28,7 +28,7 @@ local function fail(name, why)
     -- desfaz o que ja foi criado
     local U = F.UIX
     if U then
-        for _, k in ipairs({ "hitboxCleanup", "espCleanup", "miscCleanup" }) do
+        for _, k in ipairs({ "hitboxCleanup", "espCleanup", "farmCleanup", "miscCleanup" }) do
             if U[k] then pcall(U[k]) end
         end
         if U.screen then pcall(function() U.screen:Destroy() end) end

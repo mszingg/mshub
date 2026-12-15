@@ -4,6 +4,7 @@ local C, FONT_B, ICON_SIZE, MAX_SIZE, NORMAL_SIZE, UIX, UserInputService, bind, 
 -- ABAS
 ------------------------------------------------------------------------
 local TABS = {
+    { key = "main",    icon = "house",       glyph = "P" },
     { key = "combate", icon = "swords",      glyph = "C" },
     { key = "esp",     icon = "eye",         glyph = "E" },
     { key = "spins",   icon = "rotate-cw",   glyph = "S" },
@@ -79,7 +80,7 @@ for i, t in ipairs(TABS) do
 
     onClick(btn, function() selectTab(t.key) end)
 end
-selectTab("combate")
+selectTab("main")
 
 -- busca: filtra as linhas e pula pra aba que tiver resultado
 local function pageOf(obj)

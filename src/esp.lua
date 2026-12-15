@@ -19,7 +19,7 @@ do
     end)
     local SIM = { step = 0.08, maxT = 3.6, hz = 12, maxBounces = 3, minSpeed = 3 }
 
-    local esp = { head = false, pred = false, thick = 10, range = 15 }
+    local esp = { head = false, pred = false, force = false, thick = 10, range = 15 }
     local headParts = {}   -- holders (Part) de cada jogador
     local headFx = {}      -- Beam 3D + ponto no impacto: some atras de paredes
     local pad, padFx = nil, nil
@@ -369,7 +369,7 @@ do
             headWasOn = false
             hideHead()
         end
-        if esp.pred then
+        if esp.pred or esp.force then
             local ok, err = pcall(updatePred)
             if not ok then
                 pred.state = "erro: " .. tostring(err)
@@ -419,6 +419,12 @@ do
             task.wait(0.4)
         end
     end)
+
+    F.predGet = function() return pred.disp or pred.land, pred.eta end
+    F.predForce = function(v)
+        esp.force = v and true or false
+        if not esp.force and not esp.pred then hidePred() end
+    end
 
     UIX.espCleanup = function()
         for _, p in pairs(headParts) do pcall(function() p:Destroy() end) end
