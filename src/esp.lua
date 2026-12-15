@@ -23,7 +23,7 @@ do
     local headParts = {}   -- holders (Part) de cada jogador
     local headFx = {}      -- Beam 3D + ponto no impacto: some atras de paredes
     local pad, padFx = nil, nil
-    local pred = { pts = {}, land = nil, lastSim = 0, lastPos = nil, lastT = 0, vel = Vector3.new(0, 0, 0), lastBall = nil, state = "" }
+    local pred = { pts = {}, land = nil, lastSim = 0, lastPos = nil, lastT = 0, vel = Vector3.new(0, 0, 0), lastBall = nil, state = "", samples = {}, disp = nil, eta = nil, settle = false, frameT = nil }
 
     local function excludeList()
         local f = {}
@@ -182,33 +182,48 @@ do
             end
             t = t + SIM.step
         end
-        return pts, land
+        return pts, land, t + SIM.step
     end
     UIX.espSim = simulate   -- usado nos testes
 
-    local function hidePred()
+    local PAD_D = 5.6          -- diametro do aro (studs)
+
+    local function destroyPad()
         if pad then
             pcall(function() pad:Destroy() end)
             pad = nil
         end
+        padFx = nil
     end
 
-    local function buildPad()
-        -- disco 3D no chao (Part cilindro, nao depende de SurfaceGui) + texto "prediction"
-        pad = new("Part", {
-            Name = "FusionPredictPad",
+    local function hidePred()
+        destroyPad()
+        pred.samples = {}
+        pred.disp, pred.eta, pred.land, pred.settle = nil, nil, nil, false
+    end
+
+    local function padPart(name, mat, color, transp, diam, parent)
+        return new("Part", {
+            Name = name,
             Shape = Enum.PartType.Cylinder,
             Anchored = true,
             CanCollide = false,
             CanQuery = false,
             CanTouch = false,
             CastShadow = false,
-            Material = Enum.Material.Neon,
-            Color = hitbox.color,
-            Transparency = 0.45,
-            Size = Vector3.new(0.12, 6, 6),   -- eixo X = espessura; Y/Z = diametro
-            Parent = Workspace,
+            Material = mat,
+            Color = color,
+            Transparency = transp,
+            Size = Vector3.new(0.05, diam, diam),   -- eixo X = espessura; Y/Z = diametro
+            Parent = parent,
         })
+    end
+
+    local function buildPad()
+        -- aro neon + vidro escuro por dentro + disco que cresce ate a bola chegar
+        pad = padPart("FusionPredictPad", Enum.Material.Neon, hitbox.color, 0.2, PAD_D, Workspace)
+        local plate = padPart("FusionPredictPlate", Enum.Material.SmoothPlastic, Color3.fromRGB(14, 10, 26), 0.5, PAD_D - 0.55, pad)
+        local fill = padPart("FusionPredictFill", Enum.Material.Neon, hitbox.color, 0.5, 1, pad)
         local bb = new("BillboardGui", {
             Size = UDim2.new(0, 120, 0, 24),
             StudsOffset = Vector3.new(0, 1.8, 0),
@@ -227,7 +242,7 @@ do
             TextStrokeColor3 = Color3.new(0, 0, 0),
             TextStrokeTransparency = 0.35,
         }, bb)
-        padFx = { disc = pad }
+        padFx = { ring = pad, plate = plate, fill = fill }
     end
 
     local function updatePred()
@@ -244,44 +259,99 @@ do
         end
         local now = os.clock()
         local pos = ball.Position
-        if pred.lastBall ~= ball or not pred.lastPos or now - pred.lastT > 0.25 then
-            pred.vel = ball.AssemblyLinearVelocity
+        local dt = pred.frameT and math.clamp(now - pred.frameT, 0, 0.1) or 0
+        pred.frameT = now
+
+        -- velocidade: media das ultimas amostras (~0.2s) corrigida pela gravidade
+        local S = pred.samples
+        if pred.lastBall ~= ball or (S[#S] and now - S[#S].t > 0.25) then
+            S = {}
+            pred.samples = S
             pred.lastBall = ball
-        else
-            local dt = now - pred.lastT
-            if dt > 0 then
-                pred.vel = pred.vel:Lerp((pos - pred.lastPos) / dt, 0.35)
+            pred.disp, pred.eta = nil, nil
+        end
+        S[#S + 1] = { t = now, p = pos }
+        while #S > 3 and now - S[1].t > 0.22 do table.remove(S, 1) end
+        if #S >= 6 then
+            -- quique ou rebatida no meio da janela: fica so com a parte nova
+            local m = math.floor(#S / 2)
+            local v1 = (S[m].p - S[1].p) / math.max(S[m].t - S[1].t, 1e-3)
+            local v2 = (S[#S].p - S[m].p) / math.max(S[#S].t - S[m].t, 1e-3)
+            if (v1 - v2).Magnitude > 10 then
+                for _ = 1, m - 1 do table.remove(S, 1) end
             end
         end
-        pred.lastPos, pred.lastT = pos, now
+        local span = S[#S].t - S[1].t
+        if #S < 3 or span < 0.04 then
+            pred.state = "calculando..."
+            destroyPad()
+            return
+        end
+        pred.vel = (S[#S].p - S[1].p) / span + Vector3.new(0, -PHYS.gravity * span / 2, 0)
 
         if pred.vel.Magnitude < SIM.minSpeed then
             pred.state = string.format("bola parada (v=%.1f)", pred.vel.Magnitude)
-            hidePred()
+            destroyPad()
+            pred.disp, pred.eta = nil, nil
             return
         end
 
+        if pred.eta then pred.eta = math.max(0, pred.eta - dt) end
         if now - pred.lastSim > 1 / SIM.hz then
             pred.lastSim = now
-            pred.pts, pred.land = simulate(pos, pred.vel)
+            local pts, land, eta = simulate(pos, pred.vel)
+            pred.pts, pred.land = pts, land
+            if land then
+                pred.eta = pred.eta and (pred.eta + (eta - pred.eta) * 0.3) or eta
+            else
+                pred.eta = nil
+            end
         end
 
         if pred.land then
             if not (pad and pad.Parent and padFx) then
-                hidePred()
+                destroyPad()
                 local okb, errb = pcall(buildPad)
                 if not okb then
-                    hidePred()
+                    destroyPad()
                     pred.state = "erro no circulo: " .. tostring(errb)
                     return
                 end
             end
-            pad.Color = hitbox.color
-            pad.CFrame = CFrame.new(pred.land + Vector3.new(0, 0.1, 0)) * CFrame.Angles(0, 0, math.pi / 2)
-            pred.state = string.format("ok  v=%.0f", pred.vel.Magnitude)
+            -- ponto suavizado: so se mexe quando a previsao muda de verdade (sem tremer)
+            local target = pred.land
+            if not pred.disp then
+                pred.disp = target
+            else
+                local d = target - pred.disp
+                local dist = d.Magnitude
+                if dist > 10 then
+                    pred.disp = target                       -- jogada nova: pula pro lugar
+                    pred.settle = false
+                else
+                    if dist > 0.4 then pred.settle = true end
+                    if pred.settle then
+                        pred.disp = pred.disp + d * (1 - math.exp(-dt * 8))
+                        if dist < 0.08 then pred.settle = false end
+                    end
+                end
+            end
+            -- progresso ate a bola cair: o disco de dentro cresce ate encostar no aro
+            local prog = pred.eta and (1 - math.clamp(pred.eta / 1.1, 0, 1)) or 0
+            local col = hitbox.color
+            local base = CFrame.new(pred.disp + Vector3.new(0, 0.1, 0)) * CFrame.Angles(0, 0, math.pi / 2)
+            padFx.ring.Color = col
+            padFx.ring.CFrame = base
+            padFx.plate.CFrame = base + Vector3.new(0, 0.04, 0)
+            local fd = (PAD_D - 0.7) * (0.1 + 0.9 * prog)
+            padFx.fill.Size = Vector3.new(0.05, fd, fd)
+            padFx.fill.Color = col:Lerp(Color3.new(1, 1, 1), 0.55 * prog * prog)
+            padFx.fill.Transparency = 0.55 - 0.3 * prog
+            padFx.fill.CFrame = base + Vector3.new(0, 0.08, 0)
+            pred.state = string.format("ok  v=%.0f  %.1fs", pred.vel.Magnitude, pred.eta or 0)
         else
             pred.state = "sem ponto de queda"
-            hidePred()
+            destroyPad()
         end
     end
 
@@ -354,10 +424,7 @@ do
         for _, p in pairs(headParts) do pcall(function() p:Destroy() end) end
         headParts = {}
         headFx = {}
-        if pad then
-            pcall(function() pad:Destroy() end)
-            pad = nil
-        end
+        destroyPad()
     end
 end
 
