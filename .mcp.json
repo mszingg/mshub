@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "camposcloud": {
+      "command": "npx",
+      "args": ["-y", "@camposcloud/mcp"],
+      "env": {
+        "CAMPOS_TOKEN": "${CAMPOS_TOKEN}"
+      }
+    }
+  }
+}
