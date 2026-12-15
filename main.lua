@@ -1,14 +1,14 @@
 --[[
     ╔══════════════════════════════════════════════╗
     ║   BLACK HUB · Volleyball Legends             ║
-    ║   Somente interface (sem funções)            ║
+    ║   Interface preto/roxo · avatar 3D girando   ║
     ╚══════════════════════════════════════════════╝
-    Baseado no layout da screenshot.
-    Sem ESP, sem silent spike — apenas a UI.
+    Somente interface. Botões: ✕ sai · □ maximiza.
 ]]
 
 local Players          = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
+local RunService       = game:GetService("RunService")
 local Workspace        = game:GetService("Workspace")
 
 local LP   = Players.LocalPlayer
@@ -19,17 +19,18 @@ if GENV.BlackHub and GENV.BlackHub.Unload then
 end
 
 ------------------------------------------------------------------------
--- CORES / FONTES
+-- CORES / FONTES  (preto + roxo)
 ------------------------------------------------------------------------
 local C = {
-    bg      = Color3.fromRGB(10, 10, 10),
-    body    = Color3.fromRGB(7, 7, 7),
-    rail    = Color3.fromRGB(13, 13, 13),
-    item    = Color3.fromRGB(25, 25, 25),
-    stroke  = Color3.fromRGB(31, 31, 31),
-    discord = Color3.fromRGB(18, 18, 18),
-    text    = Color3.fromRGB(242, 242, 242),
-    muted   = Color3.fromRGB(138, 138, 138),
+    bg      = Color3.fromRGB(9, 8, 13),
+    body    = Color3.fromRGB(6, 5, 9),
+    panel   = Color3.fromRGB(13, 10, 19),
+    stroke  = Color3.fromRGB(40, 29, 58),
+    discord = Color3.fromRGB(18, 14, 26),
+    text    = Color3.fromRGB(245, 245, 250),
+    muted   = Color3.fromRGB(150, 140, 168),
+    purple  = Color3.fromRGB(139, 92, 246),
+    purple2 = Color3.fromRGB(168, 85, 247),
 }
 local FONT   = Enum.Font.Gotham
 local FONT_M = Enum.Font.GothamMedium
@@ -83,29 +84,6 @@ local screen = new("ScreenGui", {
     ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 }, guiParent())
 
--- Botão flutuante (reabrir)
-local float = new("TextButton", {
-    Size = UDim2.new(0, 52, 0, 52),
-    Position = UDim2.new(1, -68, 1, -88),
-    BackgroundColor3 = C.bg,
-    BorderSizePixel = 0,
-    Text = "",
-    AutoButtonColor = false,
-    Visible = false,
-    ClipsDescendants = true,
-}, screen)
-corner(float, UDim.new(1, 0))
-border(float, C.stroke)
-new("TextLabel", {
-    Size = UDim2.new(1, 0, 1, 0),
-    BackgroundTransparency = 1,
-    Font = FONT_B,
-    Text = "BH",
-    TextSize = 17,
-    TextColor3 = C.text,
-}, float)
-
--- Janela principal
 local NORMAL_SIZE = UDim2.new(0, 900, 0, 430)
 local MAX_SIZE    = UDim2.new(0, 1100, 0, 545)
 
@@ -121,7 +99,6 @@ local main = new("Frame", {
 corner(main, UDim.new(0, 16))
 border(main, C.stroke)
 
--- escala pra caber no celular
 local uiScale = new("UIScale", { Scale = 1 }, main)
 local function fitScale()
     local cam = Workspace.CurrentCamera
@@ -148,15 +125,31 @@ local header = new("Frame", {
     BackgroundTransparency = 1,
 }, main)
 
+-- acesa roxa sob o header
+local accent = new("Frame", {
+    Size = UDim2.new(1, 0, 0, 1),
+    Position = UDim2.new(0, 0, 0, 68),
+    BackgroundColor3 = C.purple,
+    BorderSizePixel = 0,
+}, main)
+new("UIGradient", {
+    Color = ColorSequence.new(C.purple, C.purple2),
+    Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 1),
+        NumberSequenceKeypoint.new(0.5, 0.25),
+        NumberSequenceKeypoint.new(1, 1),
+    }),
+}, accent)
+
 -- logo circular
 local logo = new("Frame", {
     Size = UDim2.new(0, 44, 0, 44),
     Position = UDim2.new(0, 18, 0, 12),
-    BackgroundColor3 = Color3.fromRGB(16, 16, 16),
+    BackgroundColor3 = Color3.fromRGB(16, 13, 22),
     BorderSizePixel = 0,
 }, header)
 corner(logo, UDim.new(1, 0))
-border(logo, C.stroke)
+new("UIStroke", { Color = C.purple, Thickness = 1, Transparency = 0.35 }, logo)
 new("TextLabel", {
     Size = UDim2.new(1, 0, 0, 14),
     Position = UDim2.new(0, 0, 0, 9),
@@ -176,7 +169,7 @@ new("TextLabel", {
     TextColor3 = C.text,
 }, logo)
 
--- título
+-- título branco no preto
 new("TextLabel", {
     Position = UDim2.new(0, 74, 0, 11),
     Size = UDim2.new(0, 160, 0, 18),
@@ -207,7 +200,7 @@ local pill = new("Frame", {
     BorderSizePixel = 0,
 }, header)
 corner(pill, UDim.new(1, 0))
-border(pill, C.stroke)
+new("UIStroke", { Color = C.purple, Thickness = 1, Transparency = 0.55 }, pill)
 new("TextLabel", {
     Size = UDim2.new(1, 0, 1, 0),
     BackgroundTransparency = 1,
@@ -217,20 +210,20 @@ new("TextLabel", {
     TextColor3 = C.muted,
 }, pill)
 
--- controles da janela
-local minBtn = new("TextButton", {
+-- botões: X (sai) e □ (maximiza)
+local xBtn = new("TextButton", {
     Size = UDim2.new(0, 26, 0, 26),
-    Position = UDim2.new(1, -66, 0, 16),
+    Position = UDim2.new(1, -62, 0, 16),
     BackgroundTransparency = 1,
-    Text = "–",
+    Text = "✕",
     Font = FONT_B,
-    TextSize = 18,
+    TextSize = 15,
     TextColor3 = C.muted,
     AutoButtonColor = false,
 }, header)
-local maxBtn = new("TextButton", {
+local sqBtn = new("TextButton", {
     Size = UDim2.new(0, 26, 0, 26),
-    Position = UDim2.new(1, -36, 0, 16),
+    Position = UDim2.new(1, -32, 0, 16),
     BackgroundTransparency = 1,
     Text = "□",
     Font = FONT,
@@ -239,178 +232,118 @@ local maxBtn = new("TextButton", {
     AutoButtonColor = false,
 }, header)
 
+xBtn.MouseEnter:Connect(function() xBtn.TextColor3 = C.purple end)
+xBtn.MouseLeave:Connect(function() xBtn.TextColor3 = C.muted end)
+sqBtn.MouseEnter:Connect(function() sqBtn.TextColor3 = C.purple end)
+sqBtn.MouseLeave:Connect(function() sqBtn.TextColor3 = C.muted end)
+
 ------------------------------------------------------------------------
 -- CORPO
 ------------------------------------------------------------------------
--- rail de ícones
-local rail = new("Frame", {
-    Size = UDim2.new(0, 56, 1, -100),
-    Position = UDim2.new(0, 16, 0, 84),
-    BackgroundColor3 = C.rail,
-    BorderSizePixel = 0,
-}, main)
-corner(rail, UDim.new(0, 14))
-border(rail, C.stroke)
-
--- conteúdo central
 local content = new("Frame", {
-    Size = UDim2.new(1, -316, 1, -100),
-    Position = UDim2.new(0, 86, 0, 84),
+    Size = UDim2.new(1, -246, 1, -100),
+    Position = UDim2.new(0, 16, 0, 84),
     BackgroundColor3 = C.body,
     BorderSizePixel = 0,
+    ClipsDescendants = true,
 }, main)
 corner(content, UDim.new(0, 14))
-border(content, C.stroke)
+new("UIStroke", { Color = C.stroke, Thickness = 1 }, content)
 
--- painel do avatar
 local avatarPanel = new("Frame", {
     Size = UDim2.new(0, 200, 1, -100),
     Position = UDim2.new(1, -216, 0, 84),
-    BackgroundColor3 = C.body,
+    BackgroundColor3 = C.panel,
     BorderSizePixel = 0,
+    ClipsDescendants = true,
 }, main)
 corner(avatarPanel, UDim.new(0, 14))
-border(avatarPanel, C.stroke)
-
-local avatarImg = new("ImageLabel", {
-    Size = UDim2.new(0.92, 0, 0.94, 0),
-    Position = UDim2.new(0.5, 0, 1, -10),
-    AnchorPoint = Vector2.new(0.5, 1),
-    BackgroundTransparency = 1,
-    Image = "",
-    ScaleType = Enum.ScaleType.Fit,
-    Visible = false,
-}, avatarPanel)
-local avatarHint = new("TextLabel", {
-    Size = UDim2.new(1, 0, 1, 0),
-    BackgroundTransparency = 1,
-    Font = FONT_M,
-    Text = "avatar",
-    TextSize = 12,
-    TextColor3 = C.muted,
-}, avatarPanel)
-
-task.spawn(function()
-    local url
-    local ok, u = pcall(function()
-        return Players:GetUserThumbnailAsync(LP.UserId, Enum.ThumbnailType.Avatar, Enum.ThumbnailSize.Size420x420)
-    end)
-    if ok and u then url = u end
-    if not url then
-        local ok2, u2 = pcall(function()
-            return Players:GetUserThumbnailAsync(LP.UserId, Enum.ThumbnailType.AvatarBust, Enum.ThumbnailSize.Size420x420)
-        end)
-        if ok2 and u2 then url = u2 end
-    end
-    if url then
-        avatarImg.Image = url
-        avatarImg.Visible = true
-        avatarHint.Visible = false
-    end
-end)
+new("UIStroke", { Color = C.stroke, Thickness = 1 }, avatarPanel)
 
 ------------------------------------------------------------------------
--- ÍCONES (Lucide com fallback de glifo)
+-- AVATAR 3D GIRANDO
 ------------------------------------------------------------------------
-local iconSlots = {}
-local function makeIcon(parent, name, glyph, color)
-    local img = new("ImageLabel", {
-        Size = UDim2.new(0, 19, 0, 19),
-        Position = UDim2.new(0.5, 0, 0.5, 0),
-        AnchorPoint = Vector2.new(0.5, 0.5),
-        BackgroundTransparency = 1,
-        ImageTransparency = 1,
-        ImageColor3 = color,
-    }, parent)
-    local txt = new("TextLabel", {
-        Size = UDim2.new(1, 0, 1, 0),
-        BackgroundTransparency = 1,
-        Font = FONT_B,
-        Text = glyph,
-        TextSize = 15,
-        TextColor3 = color,
-    }, parent)
-    local slot = { img = img, txt = txt, name = name }
-    iconSlots[#iconSlots + 1] = slot
-    return slot
+local viewport = new("ViewportFrame", {
+    Size = UDim2.new(1, -20, 1, -20),
+    Position = UDim2.new(0.5, 0, 0.5, 0),
+    AnchorPoint = Vector2.new(0.5, 0.5),
+    BackgroundTransparency = 1,
+    Ambient = Color3.fromRGB(150, 135, 180),
+    LightColor = Color3.fromRGB(255, 255, 255),
+    LightDirection = Vector3.new(-0.4, -1, -0.7),
+}, avatarPanel)
+
+local world = new("WorldModel", {}, viewport)
+local vcam = new("Camera", { FieldOfView = 28 }, viewport)
+viewport.CurrentCamera = vcam
+
+local avatarModel, avatarPivot, spinAngle = nil, CFrame.new(), 0
+
+local function clearAvatar()
+    if avatarModel then
+        avatarModel:Destroy()
+        avatarModel = nil
+    end
 end
 
-task.spawn(function()
-    local ok, Lucide = pcall(function()
-        return loadstring(game:HttpGet("https://github.com/latte-soft/lucide-roblox/releases/download/0.1.3/lucide-roblox.luau"))()
-    end)
-    if not ok or not Lucide then return end
-    for _, slot in ipairs(iconSlots) do
-        local ok2, asset = pcall(Lucide.GetAsset, slot.name, 19)
-        if ok2 and asset then
-            slot.img.Image = asset.Url
-            slot.img.ImageRectOffset = asset.ImageRectOffset
-            slot.img.ImageRectSize = asset.ImageRectSize
-            slot.img.ImageTransparency = 0
-            slot.txt.Visible = false
+local function buildAvatar()
+    clearAvatar()
+    local char = LP.Character
+    if not char or not char:FindFirstChild("HumanoidRootPart") then return end
+
+    local ok, clone = pcall(function() return char:Clone() end)
+    if not ok or not clone then return end
+
+    for _, d in ipairs(clone:GetDescendants()) do
+        if d:IsA("Script") or d:IsA("LocalScript") or d:IsA("Sound")
+        or d:IsA("ForceField") then
+            d:Destroy()
+        elseif d:IsA("BasePart") then
+            d.Anchored = true
+            d.CanCollide = false
+            d.CanQuery = false
+            d.CanTouch = false
         end
     end
+
+    clone.PrimaryPart = clone:FindFirstChild("HumanoidRootPart")
+    clone.Parent = world
+
+    local cf, _ = clone:GetBoundingBox()
+    if not cf then clearAvatar() return end
+
+    -- centraliza a caixa do modelo na origem
+    clone:PivotTo(clone:GetPivot() - cf.Position)
+    local _, size = clone:GetBoundingBox()
+
+    avatarPivot = clone:GetPivot()
+    local h = math.max(size.Y, 1)
+    local dist = h * 2.35 + 2
+    vcam.CFrame = CFrame.new(Vector3.new(0, 0, dist), Vector3.new(0, 0, 0))
+
+    avatarModel = clone
+    spinAngle = 0
+end
+
+buildAvatar()
+bind(LP.CharacterAdded, function()
+    task.wait(0.4)
+    buildAvatar()
 end)
 
-------------------------------------------------------------------------
--- RAIL: ABAS (só visual)
-------------------------------------------------------------------------
-local TABS = {
-    { icon = "file-text",       glyph = "▤" },
-    { icon = "mouse-pointer-2", glyph = "➤" },
-    { icon = "settings",        glyph = "⚙" },
-    { icon = "gamepad-2",       glyph = "▭" },
-    { icon = "shopping-cart",   glyph = "▦" },
-}
-
-local tabButtons = {}
-local function setActive(idx)
-    for i, tb in ipairs(tabButtons) do
-        local on = (i == idx)
-        tb.btn.BackgroundColor3 = on and C.item or C.rail
-        local col = on and C.text or C.muted
-        tb.slot.img.ImageColor3 = col
-        tb.slot.txt.TextColor3 = col
+bind(RunService.RenderStepped, function(dt)
+    if avatarModel and avatarModel.Parent then
+        spinAngle = spinAngle + dt * 1.4
+        avatarModel:PivotTo(CFrame.Angles(0, spinAngle, 0) * avatarPivot)
     end
-end
-
-for i, t in ipairs(TABS) do
-    local btn = new("TextButton", {
-        Size = UDim2.new(0, 40, 0, 40),
-        Position = UDim2.new(0, 8, 0, 12 + (i - 1) * 46),
-        BackgroundColor3 = C.rail,
-        BorderSizePixel = 0,
-        Text = "",
-        AutoButtonColor = false,
-    }, rail)
-    corner(btn, UDim.new(0, 10))
-    local slot = makeIcon(btn, t.icon, t.glyph, C.muted)
-    tabButtons[i] = { btn = btn, slot = slot }
-    btn.MouseButton1Click:Connect(function()
-        setActive(i)
-    end)
-end
-setActive(1)
-
--- fechar (X) no pé do rail
-local closeBtn = new("TextButton", {
-    Size = UDim2.new(0, 40, 0, 40),
-    Position = UDim2.new(0, 8, 1, -52),
-    BackgroundColor3 = C.rail,
-    BorderSizePixel = 0,
-    Text = "",
-    AutoButtonColor = false,
-}, rail)
-corner(closeBtn, UDim.new(0, 10))
-makeIcon(closeBtn, "x", "✕", C.muted)
+end)
 
 ------------------------------------------------------------------------
 -- DRAG
 ------------------------------------------------------------------------
 local function overControls(pos)
-    for _, b in ipairs({ minBtn, maxBtn }) do
-        local ap = b.AbsolutePosition
-        local as = b.AbsoluteSize
+    for _, b in ipairs({ xBtn, sqBtn }) do
+        local ap, as = b.AbsolutePosition, b.AbsoluteSize
         if pos.X >= ap.X and pos.X <= ap.X + as.X
         and pos.Y >= ap.Y and pos.Y <= ap.Y + as.Y then
             return true
@@ -419,84 +352,40 @@ local function overControls(pos)
     return false
 end
 
-local function makeDraggable(frame, handle, ignoreControls)
-    local dragging, startInput, startPos = false, nil, nil
-    handle.InputBegan:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1
-        or input.UserInputType == Enum.UserInputType.Touch then
-            if ignoreControls and overControls(input.Position) then return end
-            dragging = true
-            startInput = input.Position
-            startPos = frame.Position
-            input.Changed:Connect(function()
-                if input.UserInputState == Enum.UserInputState.End then
-                    dragging = false
-                end
-            end)
-        end
-    end)
-    UserInputService.InputChanged:Connect(function(input)
-        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement
-        or input.UserInputType == Enum.UserInputType.Touch) then
-            local d = input.Position - startInput
-            frame.Position = UDim2.new(
-                startPos.X.Scale, startPos.X.Offset + d.X,
-                startPos.Y.Scale, startPos.Y.Offset + d.Y
-            )
-        end
-    end)
-end
-
-makeDraggable(main, header, true)
-
--- float drag
-local floatDragging, floatMoved = false, false
-local floatStartPos, floatStartInput = nil, nil
-float.InputBegan:Connect(function(input)
+local dragging, startInput, startPos = false, nil, nil
+header.InputBegan:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.MouseButton1
     or input.UserInputType == Enum.UserInputType.Touch then
-        floatDragging = true
-        floatMoved = false
-        floatStartInput = input.Position
-        floatStartPos = float.Position
+        if overControls(input.Position) then return end
+        dragging = true
+        startInput = input.Position
+        startPos = main.Position
         input.Changed:Connect(function()
             if input.UserInputState == Enum.UserInputState.End then
-                floatDragging = false
+                dragging = false
             end
         end)
     end
 end)
 UserInputService.InputChanged:Connect(function(input)
-    if floatDragging and (input.UserInputType == Enum.UserInputType.MouseMovement
+    if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement
     or input.UserInputType == Enum.UserInputType.Touch) then
-        local d = input.Position - floatStartInput
-        if d.Magnitude > 6 then floatMoved = true end
-        float.Position = UDim2.new(
-            floatStartPos.X.Scale, floatStartPos.X.Offset + d.X,
-            floatStartPos.Y.Scale, floatStartPos.Y.Offset + d.Y
+        local d = input.Position - startInput
+        main.Position = UDim2.new(
+            startPos.X.Scale, startPos.X.Offset + d.X,
+            startPos.Y.Scale, startPos.Y.Offset + d.Y
         )
     end
 end)
 
 ------------------------------------------------------------------------
--- AÇÕES (só UI)
+-- AÇÕES
 ------------------------------------------------------------------------
 local maxed = false
-maxBtn.MouseButton1Click:Connect(function()
+sqBtn.MouseButton1Click:Connect(function()
     maxed = not maxed
     main.Size = maxed and MAX_SIZE or NORMAL_SIZE
     fitScale()
-end)
-
-minBtn.MouseButton1Click:Connect(function()
-    main.Visible = false
-    float.Visible = true
-end)
-
-float.MouseButton1Click:Connect(function()
-    if floatMoved then return end
-    main.Visible = true
-    float.Visible = false
 end)
 
 ------------------------------------------------------------------------
@@ -507,11 +396,12 @@ local function Unload()
         pcall(function() c:Disconnect() end)
     end
     conns = {}
+    clearAvatar()
     pcall(function() screen:Destroy() end)
     GENV.BlackHub = nil
 end
 
-closeBtn.MouseButton1Click:Connect(Unload)
+xBtn.MouseButton1Click:Connect(Unload)
 GENV.BlackHub = { Unload = Unload }
 
 print("[BLACK HUB] interface carregada")
