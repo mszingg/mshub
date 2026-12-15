@@ -1486,7 +1486,7 @@ border(gearBtn, C.stroke)
 addLucide(gearBtn, "settings", 18, C.purple2)
 
 -- tamanho: slider (mesmo estilo da opacidade)
-makeSlider(hbList, 10, "Tamanho", 4, 60, hitbox.size, function(v)
+makeSlider(hbList, 10, "Tamanho", 4, 40, hitbox.size, function(v)
     hitbox.size = v
     if hitbox.on then applyHitbox() end
 end, 1, "", nil, "studs")
