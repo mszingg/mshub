@@ -362,6 +362,43 @@ do
         end)
     end
 
+    -- tela real do jogo: Interface.TeamSelection.{1,2}.TeamHolder.<slot> (ImageButton);
+    -- o numero da posicao esta em PlayerPosition; slot ocupado tem Username/Headshot
+    local function teamSlots()
+        local pg = pgui()
+        local itf = pg and pg:FindFirstChild("Interface")
+        local ts = itf and itf:FindFirstChild("TeamSelection")
+        if not (ts and ts:IsA("GuiObject") and shown(ts, itf)) then return nil end
+        local list, free = {}, { [1] = 0, [2] = 0 }
+        for t = 1, 2 do
+            local tf = ts:FindFirstChild(tostring(t))
+            local th = tf and tf:FindFirstChild("TeamHolder")
+            if th then
+                for _, b in ipairs(th:GetChildren()) do
+                    if b:IsA("GuiButton") then
+                        local pl = b:FindFirstChild("PlayerPosition")
+                        local pos = pl and tonumber(pl.Text)
+                        local un, hs = b:FindFirstChild("Username"), b:FindFirstChild("Headshot")
+                        local taken = (un and un.Text ~= "") or (hs and hs.Visible) or false
+                        if pos then
+                            list[#list + 1] = { team = t, pos = pos, btn = b, taken = taken }
+                            if not taken then free[t] = free[t] + 1 end
+                        end
+                    end
+                end
+            end
+        end
+        local want = (free[1] >= free[2]) and 1 or 2   -- time com mais vagas
+        local out = {}
+        for _, e in ipairs(list) do if not e.taken then out[#out + 1] = e end end
+        table.sort(out, function(a, c)
+            local am, cm = (a.team == want) and 0 or 1, (c.team == want) and 0 or 1
+            if am ~= cm then return am < cm end
+            return a.pos < c.pos
+        end)
+        return out, free, itf
+    end
+
     ------------------------------------------------------------------
     -- entrar na partida (circulo PLAY do lobby + RequestJoin)
     ------------------------------------------------------------------
@@ -509,6 +546,22 @@ do
                 st.arrived = st.arrived or os.clock()
                 local waited = os.clock() - st.arrived
                 if waited < 1 then return end
+                local oks, slots, free, itf = pcall(teamSlots)
+                if oks and slots then
+                    if os.clock() - st.lastPick >= 1.2 then
+                        st.lastPick = os.clock()
+                        if #slots == 0 then
+                            st.text = "equipes cheias, esperando vaga"
+                        else
+                            st.pickIdx = (st.pickIdx or 0) % #slots + 1
+                            local c = slots[st.pickIdx]
+                            clickBtn(c.btn, itf)
+                            callAsync("GameService", "RequestJoin", c.team, c.pos)
+                            st.text = string.format("vagas E:%d D:%d | tentando time %d pos %d", free[1], free[2], c.team, c.pos)
+                        end
+                    end
+                    return
+                end
                 local okp, sg = pcall(findPicker)
                 if okp and sg then
                     if os.clock() - st.lastPick >= 1.2 then
