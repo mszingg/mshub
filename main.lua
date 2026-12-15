@@ -1,6 +1,6 @@
 --[[
     ╔══════════════════════════════════════════════╗
-    ║   BLACK HUB · Volleyball Legends             ║
+    ║   FUSION HUB · Volleyball Legends            ║
     ║   Interface preto/roxo · avatar 3D girando   ║
     ╚══════════════════════════════════════════════╝
     Somente interface (sem funções de jogo).
@@ -17,6 +17,9 @@ local Workspace        = game:GetService("Workspace")
 local LP   = Players.LocalPlayer
 local GENV = (getgenv and getgenv()) or _G
 
+if GENV.FusionHub and GENV.FusionHub.Unload then
+    pcall(GENV.FusionHub.Unload)
+end
 if GENV.BlackHub and GENV.BlackHub.Unload then
     pcall(GENV.BlackHub.Unload)
 end
@@ -86,7 +89,7 @@ end
 -- ROOT
 ------------------------------------------------------------------------
 local screen = new("ScreenGui", {
-    Name = "BlackHub",
+    Name = "FusionHub",
     ResetOnSpawn = false,
     IgnoreGuiInset = true,
     DisplayOrder = 9999,
@@ -201,8 +204,8 @@ new("TextLabel", {
     Position = UDim2.new(0, 0, 0, 9),
     BackgroundTransparency = 1,
     Font = FONT_B,
-    Text = "BLACK",
-    TextSize = 7,
+    Text = "FUSION",
+    TextSize = 6,
     TextColor3 = C.text,
 }, logo)
 new("TextLabel", {
@@ -221,7 +224,7 @@ new("TextLabel", {
     Size = UDim2.new(0, 160, 0, 18),
     BackgroundTransparency = 1,
     Font = FONT_B,
-    Text = "BLACK",
+    Text = "FUSION",
     TextSize = 15,
     TextColor3 = C.text,
     TextXAlignment = Enum.TextXAlignment.Left,
@@ -479,7 +482,7 @@ local function buildFrom(char)
     clone.Parent = world
 
     local h = math.max(size.Y, 1)
-    local dist = h * 1.75 + 1.5
+    local dist = h * 2.15 + 1.6
     vcam.CFrame = CFrame.new(Vector3.new(0, h * 0.03, dist), Vector3.new(0, 0, 0))
 
     thumb.Visible = false
@@ -813,7 +816,7 @@ new("TextLabel", {
     Position = UDim2.new(0, 16, 0, 14),
     BackgroundTransparency = 1,
     Font = FONT_B,
-    Text = "BLACK HUB",
+    Text = "FUSION HUB",
     TextSize = 19,
     TextColor3 = C.text,
     TextXAlignment = Enum.TextXAlignment.Left,
@@ -1125,12 +1128,12 @@ local function Unload()
     conns = {}
     clearAvatar()
     pcall(function() screen:Destroy() end)
-    GENV.BlackHub = nil
+    GENV.FusionHub = nil
 end
 
-GENV.BlackHub = { Unload = Unload, Show = function()
+GENV.FusionHub = { Unload = Unload, Show = function()
     main.Visible = true
     float.Visible = false
 end }
 
-print("[BLACK HUB] interface carregada")
+print("[FUSION HUB] interface carregada")
