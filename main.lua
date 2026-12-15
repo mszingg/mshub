@@ -1879,9 +1879,9 @@ do
     end)
     local SIM = { step = 0.08, maxT = 3.6, hz = 12, maxBounces = 3, minSpeed = 3 }
 
-    local esp = { head = false, pred = false, thick = 3, range = 60 }
+    local esp = { head = false, pred = false, thick = 2, range = 60 }
     local headParts = {}   -- linha 3D (Part): some atras de paredes, como no jogo
-    local pad = nil
+    local pad, padFx = nil, nil
     local pred = { pts = {}, land = nil, lastSim = 0, lastPos = nil, lastT = 0, vel = Vector3.new(0, 0, 0), lastBall = nil }
 
     local function excludeList()
@@ -1941,7 +1941,7 @@ do
                             })
                             headParts[plr] = part
                         end
-                        part.Transparency = 0.35
+                        part.Transparency = 0.55
                         part.Size = Vector3.new(th, th, len)
                         part.CFrame = CFrame.lookAt(o:Lerp(e, 0.5), e)
                         shown = true
@@ -2032,6 +2032,7 @@ do
 
         if pred.land then
             if not (pad and pad.Parent) then
+                -- 1 peca fina no chao com uma SurfaceGui: miolo suave + 3 aneis (onda de choque)
                 pad = new("Part", {
                     Name = "FusionPredictPad",
                     Anchored = true,
@@ -2039,18 +2040,50 @@ do
                     CanQuery = false,
                     CanTouch = false,
                     CastShadow = false,
-                    Material = Enum.Material.Neon,
-                    Shape = Enum.PartType.Cylinder,
-                    Size = Vector3.new(0.15, 6, 6),
+                    Transparency = 1,
+                    Size = Vector3.new(16, 0.05, 16),
                     Parent = Workspace,
                 })
+                local sg = new("SurfaceGui", {
+                    Face = Enum.NormalId.Top,
+                    SizingMode = Enum.SurfaceGuiSizingMode.FixedSize,
+                    CanvasSize = Vector2.new(512, 512),
+                    LightInfluence = 0,
+                    Adornee = pad,
+                }, pad)
+                local function circle(withStroke)
+                    local f = new("Frame", {
+                        AnchorPoint = Vector2.new(0.5, 0.5),
+                        Position = UDim2.new(0.5, 0, 0.5, 0),
+                        Size = UDim2.new(0, 0, 0, 0),
+                        BackgroundTransparency = withStroke and 1 or 0.8,
+                        BorderSizePixel = 0,
+                    }, sg)
+                    new("UICorner", { CornerRadius = UDim.new(0.5, 0) }, f)
+                    local st = nil
+                    if withStroke then
+                        st = new("UIStroke", { Thickness = 8, Transparency = 1 }, f)
+                    end
+                    return { frame = f, stroke = st }
+                end
+                padFx = { fill = circle(false), rings = { circle(true), circle(true), circle(true) } }
             end
-            local pulse = math.abs(math.sin(nowMs() / 350))
-            local sz = 4.5 + 3 * pulse                      -- o disco cresce e encolhe no chao
-            pad.Size = Vector3.new(0.15, sz, sz)
-            pad.Color = hitbox.color
-            pad.Transparency = 0.2 + 0.35 * (1 - pulse)
-            pad.CFrame = CFrame.new(pred.land + Vector3.new(0, 0.1, 0)) * CFrame.Angles(0, 0, math.pi / 2)
+            local t = nowMs() / 1000
+            local col = hitbox.color
+            padFx.fill.frame.BackgroundColor3 = col
+            local breathe = 0.5 + 0.5 * math.sin(t * 4)
+            local fs = 512 * (0.22 + 0.04 * breathe)
+            padFx.fill.frame.Size = UDim2.new(0, fs, 0, fs)
+            padFx.fill.frame.BackgroundTransparency = 0.78 + 0.1 * breathe
+            for i, r in ipairs(padFx.rings) do
+                local ph = (t * 0.9 + (i - 1) / 3) % 1          -- 0 -> 1: anel nasce e se abre
+                local sz = 512 * (0.12 + 0.88 * ph)
+                r.frame.Size = UDim2.new(0, sz, 0, sz)
+                r.stroke.Color = col
+                r.stroke.Thickness = 3 + 9 * (1 - ph)
+                r.stroke.Transparency = 0.35 + 0.65 * ph         -- some conforme abre
+            end
+            pad.CFrame = CFrame.new(pred.land + Vector3.new(0, 0.08, 0))
         elseif pad then
             pcall(function() pad:Destroy() end)
             pad = nil
