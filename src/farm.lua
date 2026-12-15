@@ -16,7 +16,7 @@ do
         hitRange = 14,      -- servidor so aceita < 20 studs (Physics.canInteract)
         cooldown = 0.45,    -- tempo entre golpes
         zone = 55,          -- normal: so corre atras da bola dentro dessa distancia da posicao inicial
-        opInterval = 0.9,   -- OP: segundos entre cada teleporte na bola
+        opInterval = 0.5,   -- OP: segundos entre cada teleporte na bola
         padRadius = 5,      -- distancia (studs) para considerar que chegou no circulo
         joinRetry = 7,      -- segundos ate tentar entrar de novo
         knit = "sleitnick_knit",
@@ -24,7 +24,7 @@ do
     }
 
     local farm = { on = false, mode = "normal", team = 0, pos = 3 }   -- team 0 = automatico
-    local st = { text = "desligado", ok = false, lastJoin = -1e9, lastHit = -1e9, lastPick = -1e9, lastTp = -1e9, home = nil, last = 0 }
+    local st = { text = "desligado", ok = false, lastJoin = -1e9, lastHit = -1e9, lastPick = -1e9, lastTp = -1e9, touched = nil, home = nil, last = 0 }
 
     ------------------------------------------------------------------
     -- remotes do Knit
@@ -126,6 +126,32 @@ do
         return best
     end
 
+    -- ponto livre na quadra adversaria (o mais longe dos oponentes)
+    local function scoreTarget(hrp, center)
+        local me = flat(hrp.Position)
+        local ax = unit(center - me)
+        local lat = Vector3.new(-ax.Z, 0, ax.X)
+        local opp = {}
+        for _, p in ipairs(Players:GetPlayers()) do
+            local r = p ~= LP and p.Character and p.Character:FindFirstChild("HumanoidRootPart")
+            if r and r.Position.Z > CFG.lobbyZ and (flat(r.Position) - center):Dot(me - center) < 0 then
+                opp[#opp + 1] = flat(r.Position)
+            end
+        end
+        local best, bs = center + ax * 16, -1
+        for _, depth in ipairs({ 10, 18, 26 }) do
+            for _, l in ipairs({ -14, -7, 0, 7, 14 }) do
+                local pt = center + ax * depth + lat * l
+                local sc = 100
+                for _, o in ipairs(opp) do
+                    local d = (o - pt).Magnitude
+                    if d < sc then sc = d end
+                end
+                if sc > bs then best, bs = pt, sc end
+            end
+        end
+        return best
+    end
     ------------------------------------------------------------------
     -- golpe: CreateHitbox + Interact (formato do probe)
     ------------------------------------------------------------------
@@ -303,22 +329,39 @@ do
             hum:MoveTo(Vector3.new(st.home.X, hrp.Position.Y, st.home.Z))
         end
         local d = (bp - hrp.Position).Magnitude
+        -- nao toca duas vezes seguidas: espera a bola sair do alcance (alguem tocar) ou 3 s
+        local t = st.touched
+        if t then
+            if serverId(ball) ~= t.id or os.clock() - t.t > 3 then
+                st.touched = nil
+            else
+                if d > CFG.hitRange + 6 then t.far = true end
+                if t.far then st.touched = nil end
+            end
+        end
         if d > CFG.hitRange or os.clock() - st.lastHit < CFG.cooldown then
             if d > CFG.hitRange then st.text = string.format("indo na bola (%.0f)", d) end
             return
         end
+        if st.touched then
+            st.text = "ja toquei, esperando outro tocar"
+            return
+        end
         local h = bp.Y - hrp.Position.Y
         local m = mate(hrp, center)
-        local dir = m and unit(m.Position - hrp.Position) or unit(center - hrp.Position)
-        local move, look, jumping = "Bump", dir, false
+        local target = scoreTarget(hrp, center)
+        local toTarget = unit(target - hrp.Position)
+        local move, look, jumping = "Bump", m and unit(m.Position - hrp.Position) or toTarget, false
         if h > 6.5 then
-            move, look, jumping = "Spike", unit(center - hrp.Position), true   -- por cima da rede
+            move, look, jumping = "Spike", toTarget, true   -- ataque no espaco livre do outro time
             pcall(function() hum:ChangeState(Enum.HumanoidStateType.Jumping) end)
         elseif h > 3 then
             move = "Set"
         end
         pcall(function() hrp.CFrame = CFrame.new(hrp.Position, hrp.Position + look) end)
-        hit(move, ball, look, Vector3.new(0, 0, 0), jumping)
+        if hit(move, ball, look, Vector3.new(0, 0, 0), jumping) then
+            st.touched = { t = os.clock(), id = serverId(ball), far = false }
+        end
     end
 
     local function stepOP(hum, hrp, ball)
@@ -333,7 +376,7 @@ do
         st.lastTp = os.clock()
         local center = courtCenter(hrp)
         local bp = ball.Position
-        local look = unit(center - hrp.Position)
+        local look = unit(scoreTarget(hrp, center) - hrp.Position)
         pcall(function() hrp.CFrame = CFrame.new(bp + Vector3.new(0, 3, 0), bp + Vector3.new(0, 3, 0) + look) end)
         pcall(function() hrp.AssemblyLinearVelocity = Vector3.new(0, 0, 0) end)
         task.delay(0.15, function()
@@ -413,6 +456,7 @@ do
         farm.on = on
         if F.predForce then F.predForce(on) end
         st.home, st.lastJoin, st.lastHit, st.lastPick, st.pickIdx, st.arrived, st.lastTp = nil, -1e9, -1e9, -1e9, nil, nil, -1e9
+        st.touched = nil
         st.text = on and "ligado" or "desligado"
         if not on then
             local hum = myParts()
