@@ -1879,7 +1879,7 @@ do
     end)
     local SIM = { step = 0.08, maxT = 3.6, hz = 12, maxBounces = 3, minSpeed = 3 }
 
-    local esp = { head = false, pred = false, thick = 2, range = 60 }
+    local esp = { head = false, pred = false, thick = 10, range = 60 }
     local headParts = {}   -- linha 3D (Part): some atras de paredes, como no jogo
     local pad, padFx = nil, nil
     local pred = { pts = {}, land = nil, lastSim = 0, lastPos = nil, lastT = 0, vel = Vector3.new(0, 0, 0), lastBall = nil }
@@ -2123,7 +2123,7 @@ do
         esp.head = on
         if not on then hideHead() end
     end)
-    makeSlider(espList, 1, "Espessura", 1, 8, esp.thick, function(v)
+    makeSlider(espList, 1, "Espessura", 1, 20, esp.thick, function(v)
         esp.thick = v
     end, 1, "", nil, "px")
     makeSlider(espList, 2, "Alcance", 20, 150, esp.range, function(v)
