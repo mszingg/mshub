@@ -245,22 +245,163 @@ do
         padFx = { ring = pad, plate = plate, fill = fill }
     end
 
+    local function renderPad(dt)
+        if pred.land then
+            if not (pad and pad.Parent and padFx) then
+                destroyPad()
+                local okb, errb = pcall(buildPad)
+                if not okb then
+                    destroyPad()
+                    pred.state = "erro no circulo: " .. tostring(errb)
+                    return
+                end
+            end
+            -- ponto suavizado: so se mexe quando a previsao muda de verdade (sem tremer)
+            local target = pred.land
+            if not pred.disp then
+                pred.disp = target
+            else
+                local d = target - pred.disp
+                local dist = d.Magnitude
+                if dist > 10 then
+                    pred.disp = target                       -- jogada nova: pula pro lugar
+                    pred.settle = false
+                else
+                    if dist > 0.4 then pred.settle = true end
+                    if pred.settle then
+                        pred.disp = pred.disp + d * (1 - math.exp(-dt * 8))
+                        if dist < 0.08 then pred.settle = false end
+                    end
+                end
+            end
+            -- progresso ate a bola cair: o disco de dentro cresce ate encostar no aro
+            local prog = pred.eta and (1 - math.clamp(pred.eta / 1.1, 0, 1)) or 0
+            local col = hitbox.color
+            local base = CFrame.new(pred.disp + Vector3.new(0, 0.1, 0)) * CFrame.Angles(0, 0, math.pi / 2)
+            padFx.ring.Color = col
+            padFx.ring.CFrame = base
+            padFx.plate.CFrame = base + Vector3.new(0, 0.04, 0)
+            local fd = (PAD_D - 0.7) * (0.1 + 0.9 * prog)
+            padFx.fill.Size = Vector3.new(0.05, fd, fd)
+            padFx.fill.Color = col:Lerp(Color3.new(1, 1, 1), 0.55 * prog * prog)
+            padFx.fill.Transparency = 0.55 - 0.3 * prog
+            padFx.fill.CFrame = base + Vector3.new(0, 0.08, 0)
+            if pred.tag then
+                pred.state = string.format("ok  %s  %.1fs", pred.tag, pred.eta or 0)
+            else
+                pred.state = string.format("ok  v=%.0f  %.1fs", pred.vel.Magnitude, pred.eta or 0)
+            end
+        else
+            pred.state = "sem ponto de queda"
+            destroyPad()
+        end
+    end
+
+    ------------------------------------------------------------------
+    -- SAQUE / SPIKE: aro na bola quando ela esta na mao; quando o jogador
+    -- pula perto da bola, o aro vai pra onde a mira dele cai.
+    -- PREMISSA (nao verificada em jogo): o spike sai ~SPIKE.pitch graus para baixo
+    -- na direcao que ele mira (camera para voce, direcao do corpo para os outros).
+    ------------------------------------------------------------------
+    local SPIKE = { pitch = math.rad(15), minD = 14, maxD = 45, nearMe = 12, nearOther = 7 }
+    local floorParams = RaycastParams.new()
+    floorParams.FilterType = Enum.RaycastFilterType.Exclude
+    floorParams.IgnoreWater = true
+
+    local function floorAt(x, y, z)
+        pcall(function() floorParams.FilterDescendantsInstances = excludeList() end)
+        local r = Workspace:Raycast(Vector3.new(x, y + 2, z), Vector3.new(0, -120, 0), floorParams)
+        return r and r.Position.Y or (y - 3)
+    end
+
+    local function holderOf(ball)
+        for _, plr in ipairs(Players:GetPlayers()) do
+            local ch = plr.Character
+            if ch and ball:IsDescendantOf(ch) then
+                local hrp = ch:FindFirstChild("HumanoidRootPart")
+                if hrp then return plr, hrp end
+            end
+        end
+    end
+
+    local function airborne(plr, hrp)
+        local ch = plr.Character
+        local hum = ch and ch:FindFirstChildOfClass("Humanoid")
+        if not hum then return false end
+        local st = hum:GetState()
+        if st == Enum.HumanoidStateType.Freefall or st == Enum.HumanoidStateType.Jumping then return true end
+        return hrp.Position.Y - floorAt(hrp.Position.X, hrp.Position.Y, hrp.Position.Z) > 3.5
+    end
+
+    local function aimDir(plr, hrp)
+        local look
+        if plr == LP then
+            local cam = Workspace.CurrentCamera
+            look = cam and cam.CFrame.LookVector or hrp.CFrame.LookVector
+        else
+            look = hrp.CFrame.LookVector
+        end
+        local f = Vector3.new(look.X, 0, look.Z)
+        if f.Magnitude < 1e-3 then f = Vector3.new(0, 0, -1) end
+        return f.Unit
+    end
+
+    local function aimPredict(ball)
+        -- 1) bola na mao de alguem: aro nos pes dele
+        local plr, hrp = holderOf(ball)
+        if plr then
+            local p = hrp.Position
+            return { land = Vector3.new(p.X, floorAt(p.X, p.Y, p.Z), p.Z), eta = 0.9, tag = "saque" }
+        end
+        -- 2) jogador no ar perto da bola (spike): onde a mira dele cai
+        local best, bd = nil, 1e9
+        for _, pl in ipairs(Players:GetPlayers()) do
+            local ch = pl.Character
+            local r = ch and ch:FindFirstChild("HumanoidRootPart")
+            if r then
+                local d = (ball.Position - r.Position).Magnitude
+                local lim = (pl == LP) and SPIKE.nearMe or SPIKE.nearOther
+                if d < lim and d < bd and airborne(pl, r) then best, bd = pl, d end
+            end
+        end
+        if not best then return nil end
+        local r = best.Character.HumanoidRootPart
+        local dir = aimDir(best, r)
+        local head = r.Position + Vector3.new(0, 1.5, 0)
+        local gy = floorAt(head.X, head.Y, head.Z)
+        local h = math.max(head.Y - gy, 1)
+        local dist = math.clamp(h / math.tan(SPIKE.pitch), SPIKE.minD, SPIKE.maxD)
+        local x, z = head.X + dir.X * dist, head.Z + dir.Z * dist
+        return { land = Vector3.new(x, floorAt(x, head.Y, z), z), eta = 0.6, tag = "spike" }
+    end
+
     local function updatePred()
         local ball = getBall()
         if not ball or not ball.Parent then
             pred.state = "sem bola"
+            pred.tag = nil
             hidePred()
             return
         end
+        local now = os.clock()
+        local dt = pred.frameT and math.clamp(now - pred.frameT, 0, 0.1) or 0
+        pred.frameT = now
+
+        local okA, aim = pcall(aimPredict, ball)
+        if okA and aim then
+            pred.samples = {}
+            pred.lastBall = nil
+            pred.land, pred.eta, pred.tag = aim.land, aim.eta, aim.tag
+            renderPad(dt)
+            return
+        end
+        pred.tag = nil
         if inCharacter(ball) then
             pred.state = "bola na mao"
             hidePred()
             return
         end
-        local now = os.clock()
         local pos = ball.Position
-        local dt = pred.frameT and math.clamp(now - pred.frameT, 0, 0.1) or 0
-        pred.frameT = now
 
         -- velocidade: media das ultimas amostras (~0.2s) corrigida pela gravidade
         local S = pred.samples
@@ -308,51 +449,7 @@ do
             end
         end
 
-        if pred.land then
-            if not (pad and pad.Parent and padFx) then
-                destroyPad()
-                local okb, errb = pcall(buildPad)
-                if not okb then
-                    destroyPad()
-                    pred.state = "erro no circulo: " .. tostring(errb)
-                    return
-                end
-            end
-            -- ponto suavizado: so se mexe quando a previsao muda de verdade (sem tremer)
-            local target = pred.land
-            if not pred.disp then
-                pred.disp = target
-            else
-                local d = target - pred.disp
-                local dist = d.Magnitude
-                if dist > 10 then
-                    pred.disp = target                       -- jogada nova: pula pro lugar
-                    pred.settle = false
-                else
-                    if dist > 0.4 then pred.settle = true end
-                    if pred.settle then
-                        pred.disp = pred.disp + d * (1 - math.exp(-dt * 8))
-                        if dist < 0.08 then pred.settle = false end
-                    end
-                end
-            end
-            -- progresso ate a bola cair: o disco de dentro cresce ate encostar no aro
-            local prog = pred.eta and (1 - math.clamp(pred.eta / 1.1, 0, 1)) or 0
-            local col = hitbox.color
-            local base = CFrame.new(pred.disp + Vector3.new(0, 0.1, 0)) * CFrame.Angles(0, 0, math.pi / 2)
-            padFx.ring.Color = col
-            padFx.ring.CFrame = base
-            padFx.plate.CFrame = base + Vector3.new(0, 0.04, 0)
-            local fd = (PAD_D - 0.7) * (0.1 + 0.9 * prog)
-            padFx.fill.Size = Vector3.new(0.05, fd, fd)
-            padFx.fill.Color = col:Lerp(Color3.new(1, 1, 1), 0.55 * prog * prog)
-            padFx.fill.Transparency = 0.55 - 0.3 * prog
-            padFx.fill.CFrame = base + Vector3.new(0, 0.08, 0)
-            pred.state = string.format("ok  v=%.0f  %.1fs", pred.vel.Magnitude, pred.eta or 0)
-        else
-            pred.state = "sem ponto de queda"
-            destroyPad()
-        end
+        renderPad(dt)
     end
 
     ------------------------------------------------------------------

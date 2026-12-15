@@ -16,7 +16,7 @@ do
         hitRange = 14,      -- servidor so aceita < 20 studs (Physics.canInteract)
         cooldown = 0.45,    -- tempo entre golpes
         zone = 55,          -- normal: so corre atras da bola dentro dessa distancia da posicao inicial
-        opInterval = 0.5,   -- OP: segundos entre cada teleporte na bola
+        opInterval = 0.3,   -- OP: segundos entre cada teleporte na bola
         padRadius = 5,      -- distancia (studs) para considerar que chegou no circulo
         joinRetry = 1.2,      -- segundos ate tentar entrar de novo
         knit = "sleitnick_knit",
@@ -360,6 +360,27 @@ do
             vim:SendMouseButtonEvent(p.X, p.Y + inset, 0, true, game, 1)
             vim:SendMouseButtonEvent(p.X, p.Y + inset, 0, false, game, 1)
         end)
+        pcall(function()
+            local vim = game:GetService("VirtualInputManager")
+            local p = b.AbsolutePosition + b.AbsoluteSize / 2
+            local inset = sg.IgnoreGuiInset and 0 or GuiService:GetGuiInset().Y
+            vim:SendTouchEvent(7, 0, p.X, p.Y + inset)
+            vim:SendTouchEvent(7, 2, p.X, p.Y + inset)
+        end)
+    end
+
+    -- botao de acao do jogo (BUMP/SET/DIVE): Interface.Game.InGameActionsBar.{Mobile,Actions}.<nome>
+    local function gameBtn(name)
+        local pg = pgui()
+        local itf = pg and pg:FindFirstChild("Interface")
+        local g = itf and itf:FindFirstChild("Game")
+        local bar = g and g:FindFirstChild("InGameActionsBar")
+        if not bar then return nil end
+        for _, grp in ipairs({ "Mobile", "Actions" }) do
+            local f = bar:FindFirstChild(grp)
+            local b = f and f:FindFirstChild(name)
+            if b and b:IsA("GuiButton") and shown(b, itf) and b.AbsoluteSize.X > 4 then return b, itf end
+        end
     end
 
     -- tela real do jogo: Interface.TeamSelection.{1,2}.TeamHolder.<slot> (ImageButton);
@@ -499,11 +520,18 @@ do
         local center = courtCenter(hrp)
         local bp = ball.Position
         local look = unit(scoreTarget(hrp, center) - hrp.Position)
-        pcall(function() hrp.CFrame = CFrame.new(bp + Vector3.new(0, 3, 0), bp + Vector3.new(0, 3, 0) + look) end)
+        local pos = bp + Vector3.new(0, 0.5, 0)
+        pcall(function() hrp.CFrame = CFrame.new(pos, pos + look) end)
         pcall(function() hrp.AssemblyLinearVelocity = Vector3.new(0, 0, 0) end)
-        task.delay(0.15, function()
-            if farm.on and ball.Parent then hit("Bump", ball, look, Vector3.new(0, 0, 0), false) end
-        end)
+        -- bate 2x por teleporte: botao BUMP do jogo (acao legitima) + remote
+        for _, d in ipairs({ 0.05, 0.16 }) do
+            task.delay(d, function()
+                if not (farm.on and ball.Parent) then return end
+                local b, itf = gameBtn("Bump")
+                if b then pcall(clickBtn, b, itf) end
+                hit("Bump", ball, look, Vector3.new(0, 0, 0), false)
+            end)
+        end
     end
 
     -- vira a camera para o alvo durante o golpe (o jogo usa a camera para mirar)
@@ -530,6 +558,28 @@ do
         local ok, err = pcall(function()
             local hum, hrp = myParts()
             if not hum then st.text = "sem personagem" st.ok = false return end
+            -- tela de escolha de time aberta (lobby OU entre partidas): resolve antes de tudo
+            local oks, slots, free, itf, mine = pcall(teamSlots)
+            if oks and slots then
+                if mine then
+                    st.text = string.format("na vaga (time %d, pos %d), esperando a partida", mine.team, mine.pos)
+                    st.ok = true
+                    return
+                end
+                if os.clock() - st.lastPick >= 1.2 then
+                    st.lastPick = os.clock()
+                    if #slots == 0 then
+                        st.text = "equipes cheias, esperando vaga"
+                    else
+                        st.pickIdx = (st.pickIdx or 0) % #slots + 1
+                        local c = slots[st.pickIdx]
+                        clickBtn(c.btn, itf)
+                        callAsync("GameService", "RequestJoin", c.team, c.pos)
+                        st.text = string.format("vagas E:%d D:%d | tentando time %d pos %d", free[1], free[2], c.team, c.pos)
+                    end
+                end
+                return
+            end
             if inLobby(hrp) then
                 st.home = nil
                 st.ok = false
@@ -547,27 +597,6 @@ do
                 st.arrived = st.arrived or os.clock()
                 local waited = os.clock() - st.arrived
                 if waited < 1 then return end
-                local oks, slots, free, itf, mine = pcall(teamSlots)
-                if oks and slots then
-                    if mine then
-                        st.text = string.format("na vaga (time %d, pos %d), esperando a partida", mine.team, mine.pos)
-                        st.ok = true
-                        return
-                    end
-                    if os.clock() - st.lastPick >= 1.2 then
-                        st.lastPick = os.clock()
-                        if #slots == 0 then
-                            st.text = "equipes cheias, esperando vaga"
-                        else
-                            st.pickIdx = (st.pickIdx or 0) % #slots + 1
-                            local c = slots[st.pickIdx]
-                            clickBtn(c.btn, itf)
-                            callAsync("GameService", "RequestJoin", c.team, c.pos)
-                            st.text = string.format("vagas E:%d D:%d | tentando time %d pos %d", free[1], free[2], c.team, c.pos)
-                        end
-                    end
-                    return
-                end
                 local okp, sg = pcall(findPicker)
                 if okp and sg then
                     if os.clock() - st.lastPick >= 1.2 then
