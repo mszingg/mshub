@@ -18,7 +18,7 @@ do
         zone = 55,          -- normal: so corre atras da bola dentro dessa distancia da posicao inicial
         opInterval = 0.5,   -- OP: segundos entre cada teleporte na bola
         padRadius = 5,      -- distancia (studs) para considerar que chegou no circulo
-        joinRetry = 7,      -- segundos ate tentar entrar de novo
+        joinRetry = 2.5,      -- segundos ate tentar entrar de novo
         knit = "sleitnick_knit",
         playPath = { "Volleyball Lobby", "Interactables", "PLAY", "Glow" },
     }
@@ -73,6 +73,32 @@ do
         local hum = ch:FindFirstChildOfClass("Humanoid")
         local hrp = ch:FindFirstChild("HumanoidRootPart")
         if hum and hrp and hum.Health > 0 then return hum, hrp end
+    end
+    -- bola da partida: CLIENT_BALL_* (nome visto no dump), a mais perto de mim
+    local function farmBall(hrp)
+        local best, bd = nil, 1e9
+        for _, ch in ipairs(Workspace:GetChildren()) do
+            if string.sub(ch.Name, 1, 11) == "CLIENT_BALL" then
+                local part
+                if ch:IsA("BasePart") then
+                    part = ch
+                else
+                    part = ch:FindFirstChild("Cube.001", true)
+                    if not (part and part:IsA("BasePart")) then
+                        part = nil
+                        for _, d in ipairs(ch:GetDescendants()) do
+                            if d:IsA("BasePart") then part = d break end
+                        end
+                    end
+                end
+                if part then
+                    local d = (part.Position - hrp.Position).Magnitude
+                    if d < bd then best, bd = part, d end
+                end
+            end
+        end
+        if best and bd < 300 then return best end
+        return nil
     end
     local function held(ball)
         for _, p in ipairs(Players:GetPlayers()) do
@@ -316,8 +342,11 @@ do
         st.lastJoin = os.clock()
         task.spawn(function()
             task.wait(0.5)
-            local ok, res = call("GameService", "RequestJoin", (farm.team == 0 and 1 or farm.team), farm.pos)
-            st.text = string.format("entrando (time %d, pos %d): %s", (farm.team == 0 and 1 or farm.team), farm.pos,
+            -- sem a tela: tenta todos os (time, posicao) em sequencia ate entrar
+            st.joinIdx = (st.joinIdx or -1) + 1
+            local team, pos = st.joinIdx % 2 + 1, math.floor(st.joinIdx / 2) % 6 + 1
+            local ok, res = call("GameService", "RequestJoin", team, pos)
+            st.text = string.format("entrando (time %d, pos %d): %s", team, pos,
                 ok and tostring(res) or ("erro " .. tostring(res)))
         end)
     end
@@ -469,7 +498,8 @@ do
                 end
                 return
             end
-            local ball = getBall()
+            local ball = farmBall(hrp) or getBall()
+            if ball and (ball.Position - hrp.Position).Magnitude > 300 then ball = nil end
             if not ball or not ball.Parent then
                 st.ok = true
                 st.text = "na partida, esperando bola"
@@ -533,8 +563,6 @@ do
     end
     segRow(1, "Modo", { { text = "Normal", value = "normal" }, { text = "OP", value = "op" } },
         function() return farm.mode end, function(v) farm.mode = v end)
-    segRow(2, "Time", { { text = "Auto", value = 0 }, { text = "1", value = 1 }, { text = "2", value = 2 } },
-        function() return farm.team end, function(v) farm.team = v end)
 
     local lbl = new("TextLabel", {
         Size = UDim2.new(1, 0, 0, 34),
