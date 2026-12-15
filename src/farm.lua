@@ -23,7 +23,7 @@ do
     }
 
     local farm = { on = false, mode = "normal", team = 1, pos = 3 }
-    local st = { text = "desligado", ok = false, lastJoin = -1e9, lastHit = -1e9, home = nil, last = 0 }
+    local st = { text = "desligado", ok = false, lastJoin = -1e9, lastHit = -1e9, lastPick = -1e9, home = nil, last = 0 }
 
     ------------------------------------------------------------------
     -- remotes do Knit
@@ -150,6 +150,76 @@ do
     end
 
     ------------------------------------------------------------------
+    -- tela "Escolha a Equipe e a Posicao": acha e clica nas camisas
+    ------------------------------------------------------------------
+    local GuiService = game:GetService("GuiService")
+    local function pgui() return LP:FindFirstChildOfClass("PlayerGui") or LP:FindFirstChild("PlayerGui") end
+    local function shown(g, root)
+        local cur = g
+        while cur and cur ~= root.Parent do
+            if cur:IsA("GuiObject") and not cur.Visible then return false end
+            if cur:IsA("ScreenGui") and not cur.Enabled then return false end
+            cur = cur.Parent
+        end
+        return true
+    end
+    local function findPicker()
+        local pg = pgui()
+        if not pg then return nil end
+        for _, sg in ipairs(pg:GetChildren()) do
+            if sg:IsA("ScreenGui") and sg.Enabled and sg ~= UIX.screen and sg.Name ~= "FusionProbe" then
+                for _, d in ipairs(sg:GetDescendants()) do
+                    if d:IsA("TextLabel") and d.Text ~= "" then
+                        local t = string.lower(d.Text)
+                        if (string.find(t, "equipe", 1, true) and string.find(t, "posi", 1, true))
+                            or (string.find(t, "team", 1, true) and string.find(t, "position", 1, true)) then
+                            if shown(d, sg) then return sg end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    local function numberOf(b)
+        local n = tonumber(string.match(b.Text or "", "^%s*(%d)%s*$"))
+        if n then return n end
+        for _, d in ipairs(b:GetDescendants()) do
+            if d:IsA("TextLabel") then
+                n = tonumber(string.match(d.Text or "", "^%s*(%d)%s*$"))
+                if n then return n end
+            end
+        end
+    end
+    -- botoes numerados da tela, preferindo a posicao/time pedidos
+    local function candidates(sg)
+        local list = {}
+        for _, d in ipairs(sg:GetDescendants()) do
+            if d:IsA("GuiButton") and shown(d, sg) and d.AbsoluteSize.X > 8 then
+                local n = numberOf(d)
+                if n then list[#list + 1] = { b = d, n = n, x = d.AbsolutePosition.X } end
+            end
+        end
+        local sign = (farm.team == 1) and 1 or -1
+        table.sort(list, function(a, c)
+            local am, cm = (a.n == farm.pos) and 0 or 1, (c.n == farm.pos) and 0 or 1
+            if am ~= cm then return am < cm end
+            return a.x * sign < c.x * sign
+        end)
+        return list
+    end
+    local function clickBtn(b, sg)
+        pcall(function() if firesignal then firesignal(b.MouseButton1Click) end end)
+        pcall(function() if firesignal then firesignal(b.Activated) end end)
+        pcall(function()
+            local vim = game:GetService("VirtualInputManager")
+            local p = b.AbsolutePosition + b.AbsoluteSize / 2
+            local inset = sg.IgnoreGuiInset and 0 or GuiService:GetGuiInset().Y
+            vim:SendMouseButtonEvent(p.X, p.Y + inset, 0, true, game, 1)
+            vim:SendMouseButtonEvent(p.X, p.Y + inset, 0, false, game, 1)
+        end)
+    end
+
+    ------------------------------------------------------------------
     -- entrar na partida (circulo PLAY do lobby + RequestJoin)
     ------------------------------------------------------------------
     local function playPad()
@@ -211,7 +281,7 @@ do
         pcall(function() hrp.CFrame = CFrame.new(bp + Vector3.new(0, 3, 0), bp + Vector3.new(0, 3, 0) + look) end)
         pcall(function() hrp.AssemblyLinearVelocity = Vector3.new(0, 0, 0) end)
         if os.clock() - st.lastHit >= CFG.cooldown * 0.7 then
-            hit("Spike", ball, look, Vector3.new(0, 0, 0), true)
+            hit("Bump", ball, look, Vector3.new(0, 0, 0), false)
         end
     end
 
@@ -238,10 +308,26 @@ do
                     end
                 end
                 st.arrived = st.arrived or os.clock()
-                if os.clock() - st.arrived >= 1 and os.clock() - st.lastJoin >= CFG.joinRetry then
+                local waited = os.clock() - st.arrived
+                if waited < 1 then return end
+                local okp, sg = pcall(findPicker)
+                if okp and sg then
+                    if os.clock() - st.lastPick >= 1.2 then
+                        st.lastPick = os.clock()
+                        local list = candidates(sg)
+                        if #list > 0 then
+                            st.pickIdx = (st.pickIdx or 0) % #list + 1
+                            local c = list[st.pickIdx]
+                            clickBtn(c.b, sg)
+                            st.text = string.format("clicando na posicao %d (%d/%d)", c.n, st.pickIdx, #list)
+                        else
+                            st.text = "tela de escolha aberta, sem botoes numerados"
+                        end
+                    end
+                elseif waited >= 3 and os.clock() - st.lastJoin >= CFG.joinRetry then
                     tryJoin()
                 elseif string.sub(st.text, 1, 7) ~= "entrand" then
-                    st.text = "no circulo, aguardando..."
+                    st.text = "no circulo, esperando a tela abrir..."
                 end
                 return
             end
@@ -262,43 +348,20 @@ do
     ------------------------------------------------------------------
     local PANEL_BTN = Color3.fromRGB(40, 28, 64)
     local list = makeList(pages.main, 0)
-    local gearBtn, panel
+    local panel
 
     local row = makeToggle(list, 0, "Auto farm", false, function(on)
         farm.on = on
         if F.predForce then F.predForce(on) end
-        st.home, st.lastJoin, st.lastHit = nil, -1e9, -1e9
+        st.home, st.lastJoin, st.lastHit, st.lastPick, st.pickIdx, st.arrived = nil, -1e9, -1e9, -1e9, nil, nil
         st.text = on and "ligado" or "desligado"
-        if gearBtn then gearBtn.Visible = on end
-        if panel and not on then panel.Visible = false end
-        if not on and gearBtn then gearBtn.BackgroundColor3 = PANEL_BTN end
         if not on then
             local hum = myParts()
             if hum then pcall(function() hum:Move(Vector3.new(0, 0, 0)) end) end
         end
     end, 56, "Entra na partida e joga sozinho", nil)
 
-    gearBtn = new("TextButton", {
-        Size = UDim2.new(0, 32, 0, 32),
-        Position = UDim2.new(1, -106, 0.5, -16),
-        BackgroundColor3 = PANEL_BTN,
-        BorderSizePixel = 0,
-        Text = "",
-        AutoButtonColor = false,
-        Visible = false,
-    }, row)
-    corner(gearBtn, UDim.new(0, 9))
-    border(gearBtn, C.stroke)
-    addLucide(gearBtn, "settings", 18, C.purple2)
-
-    panel = new("Frame", {
-        Size = UDim2.new(1, 0, 0, 0),
-        AutomaticSize = Enum.AutomaticSize.Y,
-        LayoutOrder = 20,
-        BackgroundTransparency = 1,
-        Visible = false,
-    }, list)
-    new("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, panel)
+    panel = list
 
     -- seletor com botoes (modo / time)
     local function segRow(order, label, opts, get, set)
@@ -334,11 +397,6 @@ do
     segRow(2, "Time", { { text = "1", value = 1 }, { text = "2", value = 2 } },
         function() return farm.team end, function(v) farm.team = v end)
     makeSlider(panel, 3, "Posição", 1, 6, farm.pos, function(v) farm.pos = math.floor(v + 0.5) end, 1, "", nil, "")
-
-    onClick(gearBtn, function()
-        panel.Visible = not panel.Visible
-        gearBtn.BackgroundColor3 = panel.Visible and C.purple or PANEL_BTN
-    end)
 
     local lbl = new("TextLabel", {
         Size = UDim2.new(1, 0, 0, 34),
