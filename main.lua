@@ -1883,7 +1883,7 @@ do
     local headParts = {}   -- holders (Part) de cada jogador
     local headFx = {}      -- Beam 3D + ponto no impacto: some atras de paredes
     local pad, padFx = nil, nil
-    local pred = { pts = {}, land = nil, lastSim = 0, lastPos = nil, lastT = 0, vel = Vector3.new(0, 0, 0), lastBall = nil }
+    local pred = { pts = {}, land = nil, lastSim = 0, lastPos = nil, lastT = 0, vel = Vector3.new(0, 0, 0), lastBall = nil, state = "" }
 
     local function excludeList()
         local f = {}
@@ -2053,9 +2053,59 @@ do
         end
     end
 
+    local function buildPad()
+        -- circulo simples no chao com o texto "prediction"
+        pad = new("Part", {
+            Name = "FusionPredictPad",
+            Anchored = true,
+            CanCollide = false,
+            CanQuery = false,
+            CanTouch = false,
+            CastShadow = false,
+            Transparency = 1,
+            Size = Vector3.new(7, 0.05, 7),
+            Parent = Workspace,
+        })
+        local sg = new("SurfaceGui", {
+            Face = Enum.NormalId.Top,
+            SizingMode = Enum.SurfaceGuiSizingMode.FixedSize,
+            CanvasSize = Vector2.new(512, 512),
+            LightInfluence = 0,
+            AlwaysOnTop = false,
+            Adornee = pad,
+        }, pad)
+        local circ = new("Frame", {
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = UDim2.new(0.5, 0, 0.5, 0),
+            Size = UDim2.new(0.94, 0, 0.94, 0),
+            BackgroundTransparency = 0.75,
+            BorderSizePixel = 0,
+        }, sg)
+        new("UICorner", { CornerRadius = UDim.new(0.5, 0) }, circ)
+        local st = new("UIStroke", { Thickness = 10, Transparency = 0.1 }, circ)
+        local lbl = new("TextLabel", {
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = UDim2.new(0.5, 0, 0.5, 0),
+            Size = UDim2.new(0.8, 0, 0.2, 0),
+            BackgroundTransparency = 1,
+            Text = "prediction",
+            TextColor3 = Color3.new(1, 1, 1),
+            TextScaled = true,
+            Font = Enum.Font.GothamBold,
+        }, sg)
+        new("UIStroke", { Thickness = 3, Color = Color3.new(0, 0, 0), Transparency = 0.5 }, lbl)
+        padFx = { circ = circ, stroke = st }
+    end
+
     local function updatePred()
         local ball = getBall()
-        if not ball or not ball.Parent or inCharacter(ball) then
+        if not ball or not ball.Parent then
+            pred.state = "sem bola"
+            hidePred()
+            return
+        end
+        if inCharacter(ball) then
+            pred.state = "bola na mao"
             hidePred()
             return
         end
@@ -2073,6 +2123,7 @@ do
         pred.lastPos, pred.lastT = pos, now
 
         if pred.vel.Magnitude < SIM.minSpeed then
+            pred.state = string.format("bola parada (v=%.1f)", pred.vel.Magnitude)
             hidePred()
             return
         end
@@ -2083,55 +2134,22 @@ do
         end
 
         if pred.land then
-            if not (pad and pad.Parent) then
-                -- circulo simples no chao com o texto "prediction"
-                pad = new("Part", {
-                    Name = "FusionPredictPad",
-                    Anchored = true,
-                    CanCollide = false,
-                    CanQuery = false,
-                    CanTouch = false,
-                    CastShadow = false,
-                    Transparency = 1,
-                    Size = Vector3.new(7, 0.05, 7),
-                    Parent = Workspace,
-                })
-                local sg = new("SurfaceGui", {
-                    Face = Enum.NormalId.Top,
-                    SizingMode = Enum.SurfaceGuiSizingMode.FixedSize,
-                    CanvasSize = Vector2.new(512, 512),
-                    LightInfluence = 0,
-                    AlwaysOnTop = false,
-                    Adornee = pad,
-                }, pad)
-                local circ = new("Frame", {
-                    AnchorPoint = Vector2.new(0.5, 0.5),
-                    Position = UDim2.new(0.5, 0, 0.5, 0),
-                    Size = UDim2.new(0.94, 0, 0.94, 0),
-                    BackgroundTransparency = 0.75,
-                    BorderSizePixel = 0,
-                }, sg)
-                new("UICorner", { CornerRadius = UDim.new(0.5, 0) }, circ)
-                local st = new("UIStroke", { Thickness = 10, Transparency = 0.1 }, circ)
-                local lbl = new("TextLabel", {
-                    AnchorPoint = Vector2.new(0.5, 0.5),
-                    Position = UDim2.new(0.5, 0, 0.5, 0),
-                    Size = UDim2.new(0.8, 0, 0.2, 0),
-                    BackgroundTransparency = 1,
-                    Text = "prediction",
-                    TextColor3 = Color3.new(1, 1, 1),
-                    TextScaled = true,
-                    Font = Enum.Font.GothamBold,
-                }, sg)
-                new("UIStroke", { Thickness = 3, Color = Color3.new(0, 0, 0), Transparency = 0.5 }, lbl)
-                padFx = { circ = circ, stroke = st }
+            if not (pad and pad.Parent and padFx) then
+                hidePred()
+                local okb, errb = pcall(buildPad)
+                if not okb then
+                    hidePred()
+                    pred.state = "erro no circulo: " .. tostring(errb)
+                    return
+                end
             end
             padFx.circ.BackgroundColor3 = hitbox.color
             padFx.stroke.Color = hitbox.color
             pad.CFrame = CFrame.new(pred.land + Vector3.new(0, 0.08, 0))
-        elseif pad then
-            pcall(function() pad:Destroy() end)
-            pad = nil
+            pred.state = string.format("ok  v=%.0f", pred.vel.Magnitude)
+        else
+            pred.state = "sem ponto de queda"
+            hidePred()
         end
     end
 
@@ -2150,8 +2168,11 @@ do
             hideHead()
         end
         if esp.pred then
-            local ok = pcall(updatePred)
-            if not ok then hidePred() end
+            local ok, err = pcall(updatePred)
+            if not ok then
+                pred.state = "erro: " .. tostring(err)
+                hidePred()
+            end
         end
     end)
 
@@ -2169,15 +2190,32 @@ do
         esp.head = on
         if not on then hideHead() end
     end)
-    makeSlider(espList, 1, "Espessura", 1, 20, esp.thick, function(v)
-        esp.thick = v
-    end, 1, "", nil, "px")
-    makeSlider(espList, 2, "Alcance", 5, 60, esp.range, function(v)
-        esp.range = v
-    end, 5, "", nil, "studs")
-    makeToggle(espList, 3, "Ball predictor", false, function(on)
+    makeToggle(espList, 1, "Ball predictor", false, function(on)
         esp.pred = on
         if not on then hidePred() end
+    end)
+    local predLbl = new("TextLabel", {
+        Size = UDim2.new(1, 0, 0, 34),
+        LayoutOrder = 2,
+        BackgroundTransparency = 1,
+        Font = FONT_M,
+        Text = "",
+        TextSize = 11,
+        TextWrapped = true,
+        TextColor3 = C.muted,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextYAlignment = Enum.TextYAlignment.Top,
+        Visible = false,
+    }, espList)
+    task.spawn(function()
+        while hubAlive do
+            predLbl.Visible = esp.pred
+            if esp.pred then
+                predLbl.Text = "predictor: " .. tostring(pred.state)
+                predLbl.TextColor3 = (string.sub(pred.state, 1, 2) == "ok") and C.green or C.purple2
+            end
+            task.wait(0.4)
+        end
     end)
 
     UIX.espCleanup = function()
@@ -2192,12 +2230,173 @@ do
 end
 
 ------------------------------------------------------------------------
+-- MISC: MODO LEVE (tira ceu/sombras/efeitos) + TEXTURAS SIMPLES
+------------------------------------------------------------------------
+do
+    local Lighting = game:GetService("Lighting")
+    local lite = { on = false, undo = {}, madeSky = nil, conn = nil }
+    local tex = { on = false, old = setmetatable({}, { __mode = "k" }), oldT = setmetatable({}, { __mode = "k" }), conn = nil, token = 0 }
+    local FACES = { "SkyboxBk", "SkyboxDn", "SkyboxFt", "SkyboxLf", "SkyboxRt", "SkyboxUp" }
+
+    -- muda a propriedade e guarda como desfazer
+    local function setp(inst, prop, val)
+        local ok, old = pcall(function() return inst[prop] end)
+        if not ok then return end
+        if pcall(function() inst[prop] = val end) then
+            lite.undo[#lite.undo + 1] = function()
+                pcall(function() inst[prop] = old end)
+            end
+        end
+    end
+
+    local function liteInst(o)
+        if o:IsA("Sky") then
+            for _, f in ipairs(FACES) do setp(o, f, "") end
+            setp(o, "StarCount", 0)
+            setp(o, "CelestialBodiesShown", false)
+        elseif o:IsA("Atmosphere") then
+            setp(o, "Density", 0)
+            setp(o, "Haze", 0)
+            setp(o, "Glare", 0)
+        elseif o:IsA("PostEffect") or o:IsA("Clouds") then
+            setp(o, "Enabled", false)
+        end
+    end
+
+    local function liteOn()
+        lite.undo = {}
+        setp(Lighting, "GlobalShadows", false)
+        for _, o in ipairs(Lighting:GetChildren()) do liteInst(o) end
+        if not Lighting:FindFirstChildOfClass("Sky") then
+            local ok, sk = pcall(function()
+                local x = Instance.new("Sky")
+                for _, f in ipairs(FACES) do x[f] = "" end
+                x.StarCount = 0
+                x.CelestialBodiesShown = false
+                x.Parent = Lighting
+                return x
+            end)
+            if ok then lite.madeSky = sk end
+        end
+        local terrain = Workspace:FindFirstChildOfClass("Terrain")
+        if terrain then
+            setp(terrain, "Decoration", false)
+            setp(terrain, "WaterWaveSize", 0)
+            setp(terrain, "WaterWaveSpeed", 0)
+            setp(terrain, "WaterReflectance", 0)
+            for _, o in ipairs(terrain:GetChildren()) do liteInst(o) end
+        end
+        pcall(function()
+            local r = settings().Rendering
+            local old = r.QualityLevel
+            r.QualityLevel = Enum.QualityLevel.Level01
+            lite.undo[#lite.undo + 1] = function()
+                pcall(function() r.QualityLevel = old end)
+            end
+        end)
+        lite.conn = Lighting.DescendantAdded:Connect(function(o)
+            task.defer(function()
+                if lite.on then pcall(liteInst, o) end
+            end)
+        end)
+    end
+
+    local function liteOff()
+        if lite.conn then
+            lite.conn:Disconnect()
+            lite.conn = nil
+        end
+        for i = #lite.undo, 1, -1 do pcall(lite.undo[i]) end
+        lite.undo = {}
+        if lite.madeSky then
+            pcall(function() lite.madeSky:Destroy() end)
+            lite.madeSky = nil
+        end
+    end
+
+    local function texInst(o)
+        if o:IsA("Terrain") then return end
+        if o:IsA("BasePart") then
+            if o.Material ~= Enum.Material.SmoothPlastic and not tex.old[o] then
+                local m = o:FindFirstAncestorOfClass("Model")
+                if not (m and m:FindFirstChildOfClass("Humanoid")) then
+                    tex.old[o] = o.Material
+                    o.Material = Enum.Material.SmoothPlastic
+                end
+            end
+        elseif o:IsA("Decal") or o:IsA("Texture") then
+            if not tex.oldT[o] then
+                tex.oldT[o] = o.Transparency
+                o.Transparency = 1
+            end
+        end
+    end
+
+    local function texOn()
+        tex.token = tex.token + 1
+        local tk = tex.token
+        task.spawn(function()
+            local n = 0
+            for _, o in ipairs(Workspace:GetDescendants()) do
+                if not (tex.on and tex.token == tk) then return end
+                pcall(texInst, o)
+                n = n + 1
+                if n % 400 == 0 then task.wait() end
+            end
+        end)
+        tex.conn = Workspace.DescendantAdded:Connect(function(o)
+            if tex.on then pcall(texInst, o) end
+        end)
+    end
+
+    local function texOff()
+        tex.token = tex.token + 1
+        if tex.conn then
+            tex.conn:Disconnect()
+            tex.conn = nil
+        end
+        for o, m in pairs(tex.old) do
+            pcall(function() if o.Parent then o.Material = m end end)
+        end
+        for o, t in pairs(tex.oldT) do
+            pcall(function() if o.Parent then o.Transparency = t end end)
+        end
+        tex.old = setmetatable({}, { __mode = "k" })
+        tex.oldT = setmetatable({}, { __mode = "k" })
+    end
+
+    local miscList = makeList(pages.misc, 0)
+    makeToggle(miscList, 0, "Modo leve", false, function(on)
+        if on == lite.on then return end
+        lite.on = on
+        if on then liteOn() else liteOff() end
+    end)
+    makeToggle(miscList, 1, "Texturas simples", false, function(on)
+        if on == tex.on then return end
+        tex.on = on
+        if on then texOn() else texOff() end
+    end)
+
+    UIX.miscCleanup = function()
+        if lite.on then
+            lite.on = false
+            liteOff()
+        end
+        if tex.on then
+            tex.on = false
+            texOff()
+        end
+    end
+end
+
+------------------------------------------------------------------------
 -- UNLOAD
 ------------------------------------------------------------------------
 local function Unload()
     hubAlive = false
     restoreHitbox()
     if UIX.espCleanup then pcall(UIX.espCleanup) end
+    if UIX.miscCleanup then pcall(UIX.miscCleanup) end
     for _, c in ipairs(conns) do
         pcall(function() c:Disconnect() end)
     end
