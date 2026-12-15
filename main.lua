@@ -1771,30 +1771,54 @@ local function overButton(pos)
     return false
 end
 
-local dragging, startInput, startPos = false, nil, nil
+-- mantem a janela/botao dentro da tela (evita "sumir" arrastada pra fora)
+local function clampPos(frame, pos, margin)
+    local sz = screen.AbsoluteSize
+    local fs = frame.AbsoluteSize
+    if sz.X <= 0 or sz.Y <= 0 then return pos end
+    local ap = frame.AnchorPoint
+    local x = sz.X * pos.X.Scale + pos.X.Offset - ap.X * fs.X
+    local y = sz.Y * pos.Y.Scale + pos.Y.Offset - ap.Y * fs.Y
+    local cx = math.clamp(x, math.min(0, margin - fs.X), math.max(0, sz.X - margin))
+    local cy = math.clamp(y, 0, math.max(0, sz.Y - margin))
+    return UDim2.new(pos.X.Scale, pos.X.Offset + (cx - x), pos.Y.Scale, pos.Y.Offset + (cy - y))
+end
+
+local dragging, dragInput, startInput, startPos = false, nil, nil, nil
 header.InputBegan:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.MouseButton1
     or input.UserInputType == Enum.UserInputType.Touch then
         if uiPressed or overButton(input.Position) then return end
         dragging = true
+        dragInput = input
         startInput = input.Position
         startPos = main.Position
         input.Changed:Connect(function()
-            if input.UserInputState == Enum.UserInputState.End then
+            if input.UserInputState == Enum.UserInputState.End and dragInput == input then
                 dragging = false
             end
         end)
     end
 end)
+bind(UserInputService.InputEnded, function(input)
+    if input == dragInput then dragging = false end
+end)
 bind(UserInputService.InputChanged, function(input)
-    if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement
-    or input.UserInputType == Enum.UserInputType.Touch) then
-        local d = input.Position - startInput
-        main.Position = UDim2.new(
-            startPos.X.Scale, startPos.X.Offset + d.X,
-            startPos.Y.Scale, startPos.Y.Offset + d.Y
-        )
+    if not dragging or not dragInput then return end
+    if dragInput.UserInputType == Enum.UserInputType.Touch then
+        if input ~= dragInput then return end          -- so o dedo que comecou o arraste
+    else
+        if input.UserInputType ~= Enum.UserInputType.MouseMovement then return end
+        if not UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then
+            dragging = false
+            return
+        end
     end
+    local d = input.Position - startInput
+    main.Position = clampPos(main, UDim2.new(
+        startPos.X.Scale, startPos.X.Offset + d.X,
+        startPos.Y.Scale, startPos.Y.Offset + d.Y
+    ), 90)
 end)
 
 ------------------------------------------------------------------------
@@ -1822,7 +1846,7 @@ onClick(xBtn, closeToFloat)
 ------------------------------------------------------------------------
 -- BOTÃO FLUTUANTE: arrastar e reabrir
 ------------------------------------------------------------------------
-local floatDrag, floatMoved = false, false
+local floatDrag, floatMoved, floatInput = false, false, nil
 local floatStartPos, floatStartInput = nil, nil
 
 float.InputBegan:Connect(function(input)
@@ -1830,33 +1854,46 @@ float.InputBegan:Connect(function(input)
     or input.UserInputType == Enum.UserInputType.Touch then
         floatDrag = true
         floatMoved = false
+        floatInput = input
         floatStartInput = input.Position
         floatStartPos = float.Position
         input.Changed:Connect(function()
-            if input.UserInputState == Enum.UserInputState.End then
+            if input.UserInputState == Enum.UserInputState.End and floatInput == input then
                 floatDrag = false
             end
         end)
     end
 end)
+bind(UserInputService.InputEnded, function(input)
+    if input == floatInput then floatDrag = false end
+end)
 
 bind(UserInputService.InputChanged, function(input)
-    if not floatDrag then return end
-    if input.UserInputType == Enum.UserInputType.MouseMovement
-    or input.UserInputType == Enum.UserInputType.Touch then
-        local d = input.Position - floatStartInput
-        if d.Magnitude > 6 then floatMoved = true end
-        float.Position = UDim2.new(
-            floatStartPos.X.Scale, floatStartPos.X.Offset + d.X,
-            floatStartPos.Y.Scale, floatStartPos.Y.Offset + d.Y
-        )
+    if not floatDrag or not floatInput then return end
+    if floatInput.UserInputType == Enum.UserInputType.Touch then
+        if input ~= floatInput then return end
+    else
+        if input.UserInputType ~= Enum.UserInputType.MouseMovement then return end
+        if not UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then
+            floatDrag = false
+            return
+        end
     end
+    local d = input.Position - floatStartInput
+    if d.Magnitude > 6 then floatMoved = true end
+    float.Position = clampPos(float, UDim2.new(
+        floatStartPos.X.Scale, floatStartPos.X.Offset + d.X,
+        floatStartPos.Y.Scale, floatStartPos.Y.Offset + d.Y
+    ), 30)
 end)
 
 local function reopen()
     if floatMoved then return end
     uiPressed = false
     main.Visible = not main.Visible
+    if main.Visible then
+        pcall(function() main.Position = clampPos(main, main.Position, 90) end)
+    end
 end
 onClick(float, reopen)
 
@@ -2054,47 +2091,40 @@ do
     end
 
     local function buildPad()
-        -- circulo simples no chao com o texto "prediction"
+        -- disco 3D no chao (Part cilindro, nao depende de SurfaceGui) + texto "prediction"
         pad = new("Part", {
             Name = "FusionPredictPad",
+            Shape = Enum.PartType.Cylinder,
             Anchored = true,
             CanCollide = false,
             CanQuery = false,
             CanTouch = false,
             CastShadow = false,
-            Transparency = 1,
-            Size = Vector3.new(7, 0.05, 7),
+            Material = Enum.Material.Neon,
+            Color = hitbox.color,
+            Transparency = 0.45,
+            Size = Vector3.new(0.12, 6, 6),   -- eixo X = espessura; Y/Z = diametro
             Parent = Workspace,
         })
-        local sg = new("SurfaceGui", {
-            Face = Enum.NormalId.Top,
-            SizingMode = Enum.SurfaceGuiSizingMode.FixedSize,
-            CanvasSize = Vector2.new(512, 512),
+        local bb = new("BillboardGui", {
+            Size = UDim2.new(0, 120, 0, 24),
+            StudsOffset = Vector3.new(0, 1.8, 0),
+            AlwaysOnTop = true,
             LightInfluence = 0,
-            AlwaysOnTop = false,
+            MaxDistance = 400,
             Adornee = pad,
         }, pad)
-        local circ = new("Frame", {
-            AnchorPoint = Vector2.new(0.5, 0.5),
-            Position = UDim2.new(0.5, 0, 0.5, 0),
-            Size = UDim2.new(0.94, 0, 0.94, 0),
-            BackgroundTransparency = 0.75,
-            BorderSizePixel = 0,
-        }, sg)
-        new("UICorner", { CornerRadius = UDim.new(0.5, 0) }, circ)
-        local st = new("UIStroke", { Thickness = 10, Transparency = 0.1 }, circ)
-        local lbl = new("TextLabel", {
-            AnchorPoint = Vector2.new(0.5, 0.5),
-            Position = UDim2.new(0.5, 0, 0.5, 0),
-            Size = UDim2.new(0.8, 0, 0.2, 0),
+        new("TextLabel", {
+            Size = UDim2.new(1, 0, 1, 0),
             BackgroundTransparency = 1,
             Text = "prediction",
             TextColor3 = Color3.new(1, 1, 1),
-            TextScaled = true,
+            TextSize = 15,
             Font = Enum.Font.GothamBold,
-        }, sg)
-        new("UIStroke", { Thickness = 3, Color = Color3.new(0, 0, 0), Transparency = 0.5 }, lbl)
-        padFx = { circ = circ, stroke = st }
+            TextStrokeColor3 = Color3.new(0, 0, 0),
+            TextStrokeTransparency = 0.35,
+        }, bb)
+        padFx = { disc = pad }
     end
 
     local function updatePred()
@@ -2143,9 +2173,8 @@ do
                     return
                 end
             end
-            padFx.circ.BackgroundColor3 = hitbox.color
-            padFx.stroke.Color = hitbox.color
-            pad.CFrame = CFrame.new(pred.land + Vector3.new(0, 0.08, 0))
+            pad.Color = hitbox.color
+            pad.CFrame = CFrame.new(pred.land + Vector3.new(0, 0.1, 0)) * CFrame.Angles(0, 0, math.pi / 2)
             pred.state = string.format("ok  v=%.0f", pred.vel.Magnitude)
         else
             pred.state = "sem ponto de queda"
@@ -2230,12 +2259,11 @@ do
 end
 
 ------------------------------------------------------------------------
--- MISC: MODO LEVE (tira ceu/sombras/efeitos) + TEXTURAS SIMPLES
+-- MISC: MODO LEVE (forte): apaga texturas, deixa o chao liso, limpa o ceu
 ------------------------------------------------------------------------
 do
     local Lighting = game:GetService("Lighting")
-    local lite = { on = false, undo = {}, madeSky = nil, conn = nil }
-    local tex = { on = false, old = setmetatable({}, { __mode = "k" }), oldT = setmetatable({}, { __mode = "k" }), conn = nil, token = 0 }
+    local lite = { on = false, undo = {}, rec = {}, madeSky = nil, conn = nil, conn2 = nil, token = 0 }
     local FACES = { "SkyboxBk", "SkyboxDn", "SkyboxFt", "SkyboxLf", "SkyboxRt", "SkyboxUp" }
 
     -- muda a propriedade e guarda como desfazer
@@ -2263,9 +2291,75 @@ do
         end
     end
 
+    -- guarda o valor original no 1o toque
+    local function save(o, prop)
+        local r = lite.rec[o]
+        if not r then
+            r = {}
+            lite.rec[o] = r
+        end
+        if r[prop] == nil then
+            local ok, v = pcall(function() return o[prop] end)
+            if ok then r[prop] = v end
+        end
+    end
+
+    local function isMine(o)
+        if string.sub(o.Name, 1, 6) == "Fusion" then return true end
+        local p = o.Parent
+        return p ~= nil and string.sub(p.Name, 1, 6) == "Fusion"
+    end
+
+    -- apaga a textura/efeito de um objeto do mapa (jogadores e bola ficam intactos)
+    local function wipe(o)
+        if isMine(o) or o:IsA("Terrain") then return end
+        if o:IsA("BasePart") then
+            local m = o:FindFirstAncestorOfClass("Model")
+            if m and (m:FindFirstChildOfClass("Humanoid")
+                or string.find(string.lower(m.Name), "ball", 1, true)) then return end
+            if string.find(string.lower(o.Name), "ball", 1, true) then return end
+            save(o, "Material"); save(o, "Reflectance"); save(o, "CastShadow")
+            o.Material = Enum.Material.SmoothPlastic
+            o.Reflectance = 0
+            o.CastShadow = false
+            if o:IsA("MeshPart") then
+                save(o, "TextureID")
+                o.TextureID = ""
+            end
+        elseif o:IsA("Decal") or o:IsA("Texture") then
+            save(o, "Transparency")
+            o.Transparency = 1
+        elseif o:IsA("SurfaceAppearance") then
+            save(o, "Parent")
+            o.Parent = nil
+        elseif o:IsA("ParticleEmitter") or o:IsA("Trail") or o:IsA("Beam") or o:IsA("Smoke")
+            or o:IsA("Fire") or o:IsA("Sparkles") or o:IsA("Light") then
+            save(o, "Enabled")
+            o.Enabled = false
+        end
+    end
+
+    local function sweep()
+        lite.token = lite.token + 1
+        local tk = lite.token
+        task.spawn(function()
+            local n = 0
+            for _, o in ipairs(Workspace:GetDescendants()) do
+                if not (lite.on and lite.token == tk) then return end
+                pcall(wipe, o)
+                n = n + 1
+                if n % 300 == 0 then task.wait() end
+            end
+        end)
+    end
+
     local function liteOn()
         lite.undo = {}
+        lite.rec = {}
+        -- iluminacao e ceu
         setp(Lighting, "GlobalShadows", false)
+        setp(Lighting, "EnvironmentDiffuseScale", 0)
+        setp(Lighting, "EnvironmentSpecularScale", 0)
         for _, o in ipairs(Lighting:GetChildren()) do liteInst(o) end
         if not Lighting:FindFirstChildOfClass("Sky") then
             local ok, sk = pcall(function()
@@ -2278,6 +2372,7 @@ do
             end)
             if ok then lite.madeSky = sk end
         end
+        -- terreno: sem decoracao nem agua
         local terrain = Workspace:FindFirstChildOfClass("Terrain")
         if terrain then
             setp(terrain, "Decoration", false)
@@ -2286,6 +2381,7 @@ do
             setp(terrain, "WaterReflectance", 0)
             for _, o in ipairs(terrain:GetChildren()) do liteInst(o) end
         end
+        -- qualidade grafica no minimo (+ motor de luz mais leve, se o executor deixar)
         pcall(function()
             local r = settings().Rendering
             local old = r.QualityLevel
@@ -2294,75 +2390,51 @@ do
                 pcall(function() r.QualityLevel = old end)
             end
         end)
+        pcall(function()
+            local r = settings().Rendering
+            local old = r.MeshPartDetailLevel
+            r.MeshPartDetailLevel = Enum.MeshPartDetailLevel.Level04
+            lite.undo[#lite.undo + 1] = function()
+                pcall(function() r.MeshPartDetailLevel = old end)
+            end
+        end)
+        pcall(function()
+            if sethiddenproperty and gethiddenproperty then
+                local old = gethiddenproperty(Lighting, "Technology")
+                sethiddenproperty(Lighting, "Technology", Enum.Technology.Compatibility)
+                lite.undo[#lite.undo + 1] = function()
+                    pcall(function() sethiddenproperty(Lighting, "Technology", old) end)
+                end
+            end
+        end)
         lite.conn = Lighting.DescendantAdded:Connect(function(o)
             task.defer(function()
                 if lite.on then pcall(liteInst, o) end
             end)
         end)
+        -- mapa: tudo que aparecer novo tambem e limpo
+        sweep()
+        lite.conn2 = Workspace.DescendantAdded:Connect(function(o)
+            if lite.on then pcall(wipe, o) end
+        end)
     end
 
     local function liteOff()
-        if lite.conn then
-            lite.conn:Disconnect()
-            lite.conn = nil
-        end
+        lite.token = lite.token + 1
+        if lite.conn then lite.conn:Disconnect() lite.conn = nil end
+        if lite.conn2 then lite.conn2:Disconnect() lite.conn2 = nil end
         for i = #lite.undo, 1, -1 do pcall(lite.undo[i]) end
         lite.undo = {}
+        for o, r in pairs(lite.rec) do
+            pcall(function()
+                for k, v in pairs(r) do o[k] = v end
+            end)
+        end
+        lite.rec = {}
         if lite.madeSky then
             pcall(function() lite.madeSky:Destroy() end)
             lite.madeSky = nil
         end
-    end
-
-    local function texInst(o)
-        if o:IsA("Terrain") then return end
-        if o:IsA("BasePart") then
-            if o.Material ~= Enum.Material.SmoothPlastic and not tex.old[o] then
-                local m = o:FindFirstAncestorOfClass("Model")
-                if not (m and m:FindFirstChildOfClass("Humanoid")) then
-                    tex.old[o] = o.Material
-                    o.Material = Enum.Material.SmoothPlastic
-                end
-            end
-        elseif o:IsA("Decal") or o:IsA("Texture") then
-            if not tex.oldT[o] then
-                tex.oldT[o] = o.Transparency
-                o.Transparency = 1
-            end
-        end
-    end
-
-    local function texOn()
-        tex.token = tex.token + 1
-        local tk = tex.token
-        task.spawn(function()
-            local n = 0
-            for _, o in ipairs(Workspace:GetDescendants()) do
-                if not (tex.on and tex.token == tk) then return end
-                pcall(texInst, o)
-                n = n + 1
-                if n % 400 == 0 then task.wait() end
-            end
-        end)
-        tex.conn = Workspace.DescendantAdded:Connect(function(o)
-            if tex.on then pcall(texInst, o) end
-        end)
-    end
-
-    local function texOff()
-        tex.token = tex.token + 1
-        if tex.conn then
-            tex.conn:Disconnect()
-            tex.conn = nil
-        end
-        for o, m in pairs(tex.old) do
-            pcall(function() if o.Parent then o.Material = m end end)
-        end
-        for o, t in pairs(tex.oldT) do
-            pcall(function() if o.Parent then o.Transparency = t end end)
-        end
-        tex.old = setmetatable({}, { __mode = "k" })
-        tex.oldT = setmetatable({}, { __mode = "k" })
     end
 
     local miscList = makeList(pages.misc, 0)
@@ -2371,20 +2443,11 @@ do
         lite.on = on
         if on then liteOn() else liteOff() end
     end)
-    makeToggle(miscList, 1, "Texturas simples", false, function(on)
-        if on == tex.on then return end
-        tex.on = on
-        if on then texOn() else texOff() end
-    end)
 
     UIX.miscCleanup = function()
         if lite.on then
             lite.on = false
             liteOff()
-        end
-        if tex.on then
-            tex.on = false
-            texOff()
         end
     end
 end
