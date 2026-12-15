@@ -1880,51 +1880,9 @@ do
     local SIM = { step = 0.08, maxT = 3.6, hz = 12, maxBounces = 3, minSpeed = 3 }
 
     local esp = { head = false, pred = false, thick = 3, range = 60 }
-    local drawingOk = pcall(function()
-        local l = Drawing.new("Line")
-        l:Remove()
-    end)
-
-    local headLines, predLines = {}, {}
+    local headParts = {}   -- linha 3D (Part): some atras de paredes, como no jogo
     local pad = nil
     local pred = { pts = {}, land = nil, lastSim = 0, lastPos = nil, lastT = 0, vel = Vector3.new(0, 0, 0), lastBall = nil }
-
-    local function newLine(thick, col)
-        if not drawingOk then return nil end
-        local ok, l = pcall(function() return Drawing.new("Line") end)
-        if not ok or not l then
-            drawingOk = false
-            return nil
-        end
-        l.Thickness = thick
-        l.Color = col
-        l.Transparency = 0.9
-        l.Visible = false
-        return l
-    end
-
-    local function hideAll(t)
-        for _, l in pairs(t) do
-            pcall(function() l.Visible = false end)
-        end
-    end
-
-    -- projeta um segmento 3D na tela cortando a parte atras da camera
-    local function toScreen(cam, a, b)
-        local cf = cam.CFrame
-        local da = -cf:PointToObjectSpace(a).Z
-        local db = -cf:PointToObjectSpace(b).Z
-        local NEAR = 0.1
-        if da < NEAR and db < NEAR then return nil end
-        if da < NEAR then
-            a = a + (b - a) * ((NEAR - da) / (db - da))
-        elseif db < NEAR then
-            b = b + (a - b) * ((NEAR - db) / (da - db))
-        end
-        local sa = cam:WorldToViewportPoint(a)
-        local sb = cam:WorldToViewportPoint(b)
-        return Vector2.new(sa.X, sa.Y), Vector2.new(sb.X, sb.Y)
-    end
 
     local function excludeList()
         local f = {}
@@ -1947,35 +1905,49 @@ do
     headParams.FilterType = Enum.RaycastFilterType.Exclude
     headParams.IgnoreWater = true
 
-    local function updateHead(cam)
+    local function hideHead()
+        for _, p in pairs(headParts) do
+            pcall(function() p.Transparency = 1 end)
+        end
+    end
+
+    local function updateHead()
         pcall(function() headParams.FilterDescendantsInstances = excludeList() end)
+        local th = esp.thick * 0.06           -- espessura em studs
         for _, plr in ipairs(Players:GetPlayers()) do
             if plr ~= LP then
                 local ch = plr.Character
                 local head = ch and ch:FindFirstChild("Head")
-                local line = headLines[plr]
+                local part = headParts[plr]
                 local shown = false
                 if head and head:IsA("BasePart") then
-                    local o = head.Position
                     local d = head.CFrame.LookVector
+                    local o = head.Position + d * 0.7
                     local hit = Workspace:Raycast(o, d * esp.range, headParams)
                     local e = hit and hit.Position or (o + d * esp.range)
-                    local a, b = toScreen(cam, o, e)
-                    if a then
-                        if not line then
-                            line = newLine(esp.thick, C.purple2)
-                            headLines[plr] = line
+                    local len = (e - o).Magnitude
+                    if len > 0.3 then
+                        if not (part and part.Parent) then
+                            part = new("Part", {
+                                Name = "FusionHeadline",
+                                Anchored = true,
+                                CanCollide = false,
+                                CanQuery = false,
+                                CanTouch = false,
+                                CastShadow = false,
+                                Material = Enum.Material.Neon,
+                                Color = C.purple2,
+                                Parent = Workspace,
+                            })
+                            headParts[plr] = part
                         end
-                        if line then
-                            line.Thickness = esp.thick
-                            line.From = a
-                            line.To = b
-                            line.Visible = true
-                            shown = true
-                        end
+                        part.Transparency = 0.35
+                        part.Size = Vector3.new(th, th, len)
+                        part.CFrame = CFrame.lookAt(o:Lerp(e, 0.5), e)
+                        shown = true
                     end
                 end
-                if line and not shown then line.Visible = false end
+                if part and not shown then part.Transparency = 1 end
             end
         end
     end
@@ -2023,14 +1995,13 @@ do
     UIX.espSim = simulate   -- usado nos testes
 
     local function hidePred()
-        hideAll(predLines)
         if pad then
             pcall(function() pad:Destroy() end)
             pad = nil
         end
     end
 
-    local function updatePred(cam)
+    local function updatePred()
         local ball = getBall()
         if not ball or not ball.Parent or inCharacter(ball) then
             hidePred()
@@ -2059,28 +2030,6 @@ do
             pred.pts, pred.land = simulate(pos, pred.vel)
         end
 
-        local pts = pred.pts
-        for i = 1, #pts - 1 do
-            local line = predLines[i]
-            if not line then
-                line = newLine(2, C.purple2)
-                predLines[i] = line
-            end
-            if line then
-                local a, b = toScreen(cam, pts[i], pts[i + 1])
-                if a then
-                    line.From = a
-                    line.To = b
-                    line.Visible = true
-                else
-                    line.Visible = false
-                end
-            end
-        end
-        for i = #pts, #predLines do
-            if predLines[i] then predLines[i].Visible = false end
-        end
-
         if pred.land then
             if not (pad and pad.Parent) then
                 pad = new("Part", {
@@ -2096,8 +2045,11 @@ do
                     Parent = Workspace,
                 })
             end
+            local pulse = math.abs(math.sin(nowMs() / 350))
+            local sz = 4.5 + 3 * pulse                      -- o disco cresce e encolhe no chao
+            pad.Size = Vector3.new(0.15, sz, sz)
             pad.Color = hitbox.color
-            pad.Transparency = 0.3 + 0.12 * math.abs(math.sin(nowMs() / 300))
+            pad.Transparency = 0.2 + 0.35 * (1 - pulse)
             pad.CFrame = CFrame.new(pred.land + Vector3.new(0, 0.1, 0)) * CFrame.Angles(0, 0, math.pi / 2)
         elseif pad then
             pcall(function() pad:Destroy() end)
@@ -2111,34 +2063,32 @@ do
     local headWasOn = false
     bind(RunService.RenderStepped, function()
         if not hubAlive then return end
-        local cam = Workspace.CurrentCamera
-        if not cam then return end
         if esp.head then
             headWasOn = true
-            local ok = pcall(updateHead, cam)
-            if not ok then hideAll(headLines) end
+            local ok = pcall(updateHead)
+            if not ok then hideHead() end
         elseif headWasOn then
             headWasOn = false
-            hideAll(headLines)
+            hideHead()
         end
         if esp.pred then
-            local ok = pcall(updatePred, cam)
+            local ok = pcall(updatePred)
             if not ok then hidePred() end
         end
     end)
 
     bind(Players.PlayerRemoving, function(plr)
-        local l = headLines[plr]
-        if l then
-            pcall(function() l:Remove() end)
-            headLines[plr] = nil
+        local p = headParts[plr]
+        if p then
+            pcall(function() p:Destroy() end)
+            headParts[plr] = nil
         end
     end)
 
     local espList = makeList(pages.esp, 0)
     makeToggle(espList, 0, "Headline", false, function(on)
         esp.head = on
-        if not on then hideAll(headLines) end
+        if not on then hideHead() end
     end)
     makeSlider(espList, 1, "Espessura", 1, 8, esp.thick, function(v)
         esp.thick = v
@@ -2152,9 +2102,8 @@ do
     end)
 
     UIX.espCleanup = function()
-        for _, l in pairs(headLines) do pcall(function() l:Remove() end) end
-        for _, l in pairs(predLines) do pcall(function() l:Remove() end) end
-        headLines, predLines = {}, {}
+        for _, p in pairs(headParts) do pcall(function() p:Destroy() end) end
+        headParts = {}
         if pad then
             pcall(function() pad:Destroy() end)
             pad = nil
