@@ -222,8 +222,36 @@ new("TextLabel", {
 }, pill)
 
 ------------------------------------------------------------------------
--- BOTÕES DO TOPO  (desenhados, pra funcionar em qualquer fonte)
+-- BOTÕES DO TOPO  (ícones em asset)
 ------------------------------------------------------------------------
+local ICON_SIZE = 15
+local hdrIcons = {}
+
+local function headerIcon(btn, name, fallbackGlyph)
+    local img = new("ImageLabel", {
+        Size = UDim2.new(0, ICON_SIZE, 0, ICON_SIZE),
+        Position = UDim2.new(0.5, 0, 0.5, 0),
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        BackgroundTransparency = 1,
+        Image = "",
+        ImageTransparency = 1,
+        ImageColor3 = C.muted,
+        ScaleType = Enum.ScaleType.Fit,
+    }, btn)
+    -- só aparece se o asset não carregar
+    local fb = new("TextLabel", {
+        Size = UDim2.new(1, 0, 1, 0),
+        BackgroundTransparency = 1,
+        Font = FONT_B,
+        Text = fallbackGlyph,
+        TextSize = 13,
+        TextColor3 = C.muted,
+        Visible = false,
+    }, btn)
+    hdrIcons[#hdrIcons + 1] = { img = img, fb = fb, name = name }
+    return img, fb
+end
+
 -- ✕  fecha
 local xBtn = new("TextButton", {
     Size = UDim2.new(0, 30, 0, 30),
@@ -235,23 +263,7 @@ local xBtn = new("TextButton", {
 }, header)
 corner(xBtn, UDim.new(0, 8))
 border(xBtn, C.stroke)
-
-local xLine1 = new("Frame", {
-    Size = UDim2.new(0, 13, 0, 2),
-    Position = UDim2.new(0.5, 0, 0.5, 0),
-    AnchorPoint = Vector2.new(0.5, 0.5),
-    BackgroundColor3 = C.muted,
-    BorderSizePixel = 0,
-    Rotation = 45,
-}, xBtn)
-local xLine2 = new("Frame", {
-    Size = UDim2.new(0, 13, 0, 2),
-    Position = UDim2.new(0.5, 0, 0.5, 0),
-    AnchorPoint = Vector2.new(0.5, 0.5),
-    BackgroundColor3 = C.muted,
-    BorderSizePixel = 0,
-    Rotation = -45,
-}, xBtn)
+local xImg, xFb = headerIcon(xBtn, "x", "✕")
 
 -- □  maximiza (quadrado vazado)
 local sqBtn = new("TextButton", {
@@ -264,30 +276,18 @@ local sqBtn = new("TextButton", {
 }, header)
 corner(sqBtn, UDim.new(0, 8))
 border(sqBtn, C.stroke)
+local sqImg, sqFb = headerIcon(sqBtn, "square", "□")
 
-local sqShape = new("Frame", {
-    Size = UDim2.new(0, 12, 0, 12),
-    Position = UDim2.new(0.5, 0, 0.5, 0),
-    AnchorPoint = Vector2.new(0.5, 0.5),
-    BackgroundTransparency = 1,
-    BorderSizePixel = 0,
-}, sqBtn)
-new("UIStroke", { Color = C.muted, Thickness = 2 }, sqShape)
-
-local function setBtnHover(btn, on)
+local function setBtnHover(btn, img, fb, on)
     local col = on and C.purple2 or C.muted
-    if btn == xBtn then
-        xLine1.BackgroundColor3 = col
-        xLine2.BackgroundColor3 = col
-    else
-        sqShape.UIStroke.Color = col
-    end
+    img.ImageColor3 = col
+    fb.TextColor3 = col
     btn.BackgroundColor3 = on and Color3.fromRGB(28, 21, 40) or C.item
 end
-xBtn.MouseEnter:Connect(function() setBtnHover(xBtn, true) end)
-xBtn.MouseLeave:Connect(function() setBtnHover(xBtn, false) end)
-sqBtn.MouseEnter:Connect(function() setBtnHover(sqBtn, true) end)
-sqBtn.MouseLeave:Connect(function() setBtnHover(sqBtn, false) end)
+xBtn.MouseEnter:Connect(function() setBtnHover(xBtn, xImg, xFb, true) end)
+xBtn.MouseLeave:Connect(function() setBtnHover(xBtn, xImg, xFb, false) end)
+sqBtn.MouseEnter:Connect(function() setBtnHover(sqBtn, sqImg, sqFb, true) end)
+sqBtn.MouseLeave:Connect(function() setBtnHover(sqBtn, sqImg, sqFb, false) end)
 
 ------------------------------------------------------------------------
 -- RAIL (abas)
@@ -944,15 +944,33 @@ task.spawn(function()
     local ok, Lucide = pcall(function()
         return loadstring(game:HttpGet("https://github.com/latte-soft/lucide-roblox/releases/download/0.1.3/lucide-roblox.luau"))()
     end)
-    if not ok or not Lucide then return end
-    for _, slot in ipairs(iconSlots) do
-        local ok2, asset = pcall(Lucide.GetAsset, slot.name, 19)
-        if ok2 and asset then
-            slot.img.Image = asset.Url
-            slot.img.ImageRectOffset = asset.ImageRectOffset
-            slot.img.ImageRectSize = asset.ImageRectSize
-            slot.img.ImageTransparency = 0
-            slot.txt.Visible = false
+    if ok and Lucide then
+        for _, slot in ipairs(iconSlots) do
+            local ok2, asset = pcall(Lucide.GetAsset, slot.name, 19)
+            if ok2 and asset then
+                slot.img.Image = asset.Url
+                slot.img.ImageRectOffset = asset.ImageRectOffset
+                slot.img.ImageRectSize = asset.ImageRectSize
+                slot.img.ImageTransparency = 0
+                slot.txt.Visible = false
+            end
+        end
+        for _, h in ipairs(hdrIcons) do
+            local ok2, asset = pcall(Lucide.GetAsset, h.name, ICON_SIZE * 2)
+            if ok2 and asset then
+                h.img.Image = asset.Url
+                h.img.ImageRectOffset = asset.ImageRectOffset
+                h.img.ImageRectSize = asset.ImageRectSize
+                h.img.ImageTransparency = 0
+                h.loaded = true
+            end
+        end
+    end
+    -- sem asset? mostra o glifo como último recurso
+    for _, h in ipairs(hdrIcons) do
+        if not h.loaded then
+            h.img.Visible = false
+            h.fb.Visible = true
         end
     end
 end)
