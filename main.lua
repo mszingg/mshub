@@ -1,6 +1,6 @@
 --[[
     FUSION HUB · Volleyball Legends
-    Interface preta/roxa com avatar 3D girando e busca. Abas vazias por enquanto.
+    Interface preta/roxa com avatar 3D girando e busca. Abas: Combate, ESP, Spins, Misc, Config (vazias por enquanto).
     Botão quadrado (ícone F) no canto superior direito abre e fecha a janela.
     A versão anterior (ESP, predictor, hitbox) está em legacy.lua.
 ]]
@@ -170,7 +170,7 @@ local function fitScale()
     local w = main.Size.X.Offset
     local h = main.Size.Y.Offset
     local vp = cam.ViewportSize
-    local s = math.min(vp.X / (w + 60), vp.Y / (h + 60), 1)
+    local s = math.min(vp.X / (w + 280), vp.Y / (h + 60), 1)
     uiScale.Scale = math.clamp(s, 0.4, 1) * userScale
 end
 local camConn = nil
@@ -378,15 +378,22 @@ do
     }, header)
     corner(sbox, UDim.new(0, 10))
     border(sbox, C.stroke)
-    new("TextLabel", {
-        Size = UDim2.new(0, 28, 1, 0),
-        Position = UDim2.new(0, 4, 0, 0),
+    local ring = new("Frame", {
+        Size = UDim2.new(0, 11, 0, 11),
+        Position = UDim2.new(0, 12, 0, 10),
         BackgroundTransparency = 1,
-        Font = FONT_B,
-        Text = "?",
-        TextSize = 13,
-        TextColor3 = C.muted,
+        BorderSizePixel = 0,
     }, sbox)
+    corner(ring, UDim.new(1, 0))
+    new("UIStroke", { Color = C.muted, Thickness = 1.6 }, ring)
+    local handle = new("Frame", {
+        Size = UDim2.new(0, 6, 0, 2),
+        Position = UDim2.new(0, 20, 0, 20),
+        Rotation = 45,
+        BackgroundColor3 = C.muted,
+        BorderSizePixel = 0,
+    }, sbox)
+    corner(handle, UDim.new(1, 0))
     UIX.search = new("TextBox", {
         Size = UDim2.new(1, -40, 1, 0),
         Position = UDim2.new(0, 32, 0, 0),
@@ -458,7 +465,7 @@ local sqBtn = new("TextButton", {
 }, header)
 corner(sqBtn, UDim.new(0, 8))
 border(sqBtn, C.stroke)
-local sqImg, sqFb = headerIcon(sqBtn, "square", "□")
+local sqImg, sqFb = headerIcon(sqBtn, "maximize-2", "□")
 
 local function setBtnHover(btn, img, fb, on)
     local col = on and C.purple2 or C.muted
@@ -1050,112 +1057,22 @@ local function card(parent, y, h, title, desc, tag)
     return c
 end
 
--- INÍCIO --------------------------------------------------------------
-local pInicio = makePage("inicio")
-pageHeader(pInicio, "Início", "fusion hub · volleyball legends")
-
-local hero = new("Frame", {
-    Size = UDim2.new(1, 0, 0, 86),
-    Position = UDim2.new(0, 0, 0, 46),
-    BackgroundColor3 = Color3.fromRGB(23, 16, 36),
-    BorderSizePixel = 0,
-}, pInicio)
-corner(hero, UDim.new(0, 12))
-border(hero, C.purple, 1, 0.55)
-new("UIGradient", {
-    Rotation = 20,
-    Color = ColorSequence.new(Color3.fromRGB(40, 24, 66), Color3.fromRGB(14, 10, 22)),
-}, hero)
-new("TextLabel", {
-    Size = UDim2.new(1, -28, 0, 24),
-    Position = UDim2.new(0, 16, 0, 14),
-    BackgroundTransparency = 1,
-    Font = FONT_B,
-    Text = "FUSION HUB",
-    TextSize = 19,
-    TextColor3 = C.text,
-    TextXAlignment = Enum.TextXAlignment.Left,
-}, hero)
-new("TextLabel", {
-    Size = UDim2.new(1, -28, 0, 18),
-    Position = UDim2.new(0, 16, 0, 38),
-    BackgroundTransparency = 1,
-    Font = FONT,
-    Text = "interface carregada · v1.1",
-    TextSize = 11,
-    TextColor3 = C.muted,
-    TextXAlignment = Enum.TextXAlignment.Left,
-}, hero)
-local dot = new("Frame", {
-    Size = UDim2.new(0, 8, 0, 8),
-    Position = UDim2.new(0, 17, 0, 63),
-    BackgroundColor3 = C.green,
-    BorderSizePixel = 0,
-}, hero)
-corner(dot, UDim.new(1, 0))
-new("TextLabel", {
-    Size = UDim2.new(1, -40, 0, 16),
-    Position = UDim2.new(0, 32, 0, 59),
-    BackgroundTransparency = 1,
-    Font = FONT_M,
-    Text = "online",
-    TextSize = 10,
-    TextColor3 = C.green,
-    TextXAlignment = Enum.TextXAlignment.Left,
-}, hero)
-
-card(pInicio, 142, 64, "Executor", "Arceus X · mobile", "OK")
-card(pInicio, 216, 64, "Tema", "preto & roxo", "UI")
-
--- ABAS VAZIAS -------------------------------------------------------
+-- PAGINAS (vazias por enquanto) --------------------------------------
 local hubAlive = true
 
-local function emptyPage(key, title, sub)
-    local p = makePage(key)
-    pageHeader(p, title, sub)
-    local box = new("Frame", {
-        Size = UDim2.new(1, 0, 0, 110),
-        Position = UDim2.new(0, 0, 0, 56),
-        BackgroundColor3 = C.item,
-        BorderSizePixel = 0,
-    }, p)
-    corner(box, UDim.new(0, 12))
-    border(box, C.stroke)
-    new("TextLabel", {
-        Size = UDim2.new(1, 0, 0, 22),
-        Position = UDim2.new(0, 0, 0, 34),
-        BackgroundTransparency = 1,
-        Font = FONT_B,
-        Text = "Em breve",
-        TextSize = 15,
-        TextColor3 = C.text,
-    }, box)
-    new("TextLabel", {
-        Size = UDim2.new(1, 0, 0, 16),
-        Position = UDim2.new(0, 0, 0, 58),
-        BackgroundTransparency = 1,
-        Font = FONT,
-        Text = "Nada aqui por enquanto.",
-        TextSize = 11,
-        TextColor3 = C.muted,
-    }, box)
-    return p
+for _, key in ipairs({ "combate", "esp", "spins", "misc", "config" }) do
+    makePage(key)
 end
-
-emptyPage("combate", "Combate", "em breve")
-emptyPage("config", "Configurações", "em breve")
-emptyPage("jogo", "Jogo", "em breve")
-emptyPage("loja", "Loja", "em breve")
 
 ------------------------------------------------------------------------
 -- ABAS
 ------------------------------------------------------------------------
 local TABS = {
-    { key = "inicio",  icon = "file-text",       glyph = "▤" },
-    { key = "combate", icon = "swords", glyph = "⚔" },
-    { key = "config",  icon = "settings",        glyph = "⚙" },
-    { key = "jogo",    icon = "gamepad-2",       glyph = "▭" },
-    { key = "loja",    icon = "shopping-cart",   glyph = "▦" },
+    { key = "combate", icon = "swords",      glyph = "C" },
+    { key = "esp",     icon = "eye",         glyph = "E" },
+    { key = "spins",   icon = "rotate-cw",   glyph = "S" },
+    { key = "misc",    icon = "layout-grid", glyph = "M" },
+    { key = "config",  icon = "settings",    glyph = "B" },
 }
 
 local tabButtons = {}
@@ -1178,7 +1095,7 @@ end
 local iconSlots = {}
 local function makeIcon(parent, name, glyph, color)
     local img = new("ImageLabel", {
-        Size = UDim2.new(0, 19, 0, 19),
+        Size = UDim2.new(0, 22, 0, 22),
         Position = UDim2.new(0.5, 0, 0.5, 0),
         AnchorPoint = Vector2.new(0.5, 0.5),
         BackgroundTransparency = 1,
@@ -1200,8 +1117,8 @@ end
 
 for i, t in ipairs(TABS) do
     local btn = new("TextButton", {
-        Size = UDim2.new(0, 40, 0, 40),
-        Position = UDim2.new(0, 8, 0, 12 + (i - 1) * 46),
+        Size = UDim2.new(0, 42, 0, 42),
+        Position = UDim2.new(0, 7, 0, 10 + (i - 1) * 50),
         BackgroundColor3 = C.rail,
         BorderSizePixel = 0,
         Text = "",
@@ -1226,7 +1143,7 @@ for i, t in ipairs(TABS) do
 
     onClick(btn, function() selectTab(t.key) end)
 end
-selectTab("inicio")
+selectTab("combate")
 
 -- busca: filtra as linhas e pula pra aba que tiver resultado
 local function pageOf(obj)
@@ -1278,7 +1195,7 @@ task.spawn(function()
     end)
     if ok and Lucide then
         for _, slot in ipairs(iconSlots) do
-            local ok2, asset = pcall(Lucide.GetAsset, slot.name, 19)
+            local ok2, asset = pcall(Lucide.GetAsset, slot.name, 22)
             if ok2 and asset then
                 slot.img.Image = asset.Url
                 slot.img.ImageRectOffset = asset.ImageRectOffset
