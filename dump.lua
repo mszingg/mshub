@@ -1,20 +1,26 @@
 --[[
-    FUSION DUMP v2 · Volleyball Legends
-    Coleta dados do jogo pra ajustar ESP / Ball Predictor / Hitbox.
+    FUSION DUMP · Volleyball Legends
+    Coleta tudo que precisa pra ajustar o hub e copia o relatorio:
+      1) estrutura do jogo (workspace, ReplicatedStorage, scripts, GUI)
+      2) candidatas a bola + atributos/filhos da bola
+      3) janela de 15s: amostras da bola, toques na bola e remotes disparados
+         (faca uma batida/bump na bola durante a contagem)
+      4) teste: aumentar a bola 3x e ver se o jogo desfaz
 
-    v2: tudo protegido com pcall (nao morre no meio), checa se o arquivo
-    foi realmente criado (isfile), detecta bola igual a hitbox do hub
-    (nome, model pai, mesh) e mede o resize com tolerancia.
+    Rode com a PARTIDA ROLANDO e a bola em jogo.
 ]]
 
 local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RS = game:GetService("ReplicatedStorage")
 local LP = Players.LocalPlayer
 
-local TEST_RESIZE = true        -- testa aumentar a bola 3x por 1.2s
-local DUMP_ALL_PARTS = false    -- true = despeja TODAS as partes do mapa
+local SPY_SECONDS = 15
+local SAMPLES_PER_SEC = 4
 
+------------------------------------------------------------------------
+-- util
+------------------------------------------------------------------------
 local out = {}
 local function w(s) out[#out + 1] = tostring(s) end
 
@@ -24,34 +30,91 @@ local function safe(fn, default)
     return default
 end
 
-local function path(obj)
-    local ok, res = pcall(function()
-        local parts = {}
-        local o = obj
-        local guard = 0
-        while o and o ~= game and guard < 40 do
-            parts[#parts + 1] = o.Name .. "[" .. o.ClassName .. "]"
-            o = o.Parent
-            guard = guard + 1
-        end
-        local inv = {}
-        for i = #parts, 1, -1 do
-            inv[#inv + 1] = parts[i]
-        end
-        return table.concat(inv, "/")
-    end)
-    if ok then return res end
-    return "?"
+local function path(o)
+    return safe(function() return o:GetFullName() end, "?")
 end
 
-local BALL_WORDS = {
-    "ball", "volley", "voley", "volei", "bola", "pelota",
-    "sphere", "esfera", "vball",
-}
-local BAD_WORDS = {
-    "spawn", "particle", "effect", "trigger", "zone", "marker",
-    "goal", "decor", "fusion", "camera", "sound", "beam", "logo",
-}
+local function fmtValue(v, depth)
+    local t = typeof(v)
+    if t == "Instance" then
+        return "Instance<" .. path(v) .. ">"
+    elseif t == "table" then
+        depth = depth or 0
+        if depth >= 2 then return "{...}" end
+        local parts, n = {}, 0
+        for k, x in pairs(v) do
+            n = n + 1
+            if n > 8 then
+                parts[#parts + 1] = "..."
+                break
+            end
+            parts[#parts + 1] = tostring(k) .. "=" .. fmtValue(x, depth + 1)
+        end
+        return "{" .. table.concat(parts, ", ") .. "}"
+    elseif t == "string" then
+        return '"' .. string.sub(v, 1, 40) .. '"'
+    end
+    return tostring(v)
+end
+
+------------------------------------------------------------------------
+-- aviso na tela
+------------------------------------------------------------------------
+local function guiParent()
+    if gethui then
+        local ok, h = pcall(gethui)
+        if ok and h then return h end
+    end
+    local ok, cg = pcall(function() return game:GetService("CoreGui") end)
+    if ok and cg then return cg end
+    return LP:WaitForChild("PlayerGui")
+end
+
+local gui, label
+do
+    local parent = guiParent()
+    local old = parent:FindFirstChild("FusionDump")
+    if old then pcall(function() old:Destroy() end) end
+
+    gui = Instance.new("ScreenGui")
+    gui.Name = "FusionDump"
+    gui.ResetOnSpawn = false
+    gui.IgnoreGuiInset = true
+    gui.DisplayOrder = 99999
+    local okParent = pcall(function() gui.Parent = parent end)
+    if not okParent or not gui.Parent then
+        pcall(function() gui.Parent = LP:WaitForChild("PlayerGui") end)
+    end
+
+    label = Instance.new("TextLabel")
+    label.Size = UDim2.new(0, 380, 0, 44)
+    label.AnchorPoint = Vector2.new(0.5, 0)
+    label.Position = UDim2.new(0.5, 0, 0, 14)
+    label.BackgroundColor3 = Color3.fromRGB(16, 11, 26)
+    label.BorderSizePixel = 0
+    label.Font = Enum.Font.GothamBold
+    label.TextSize = 14
+    label.TextColor3 = Color3.fromRGB(246, 246, 250)
+    label.Text = "FUSION DUMP · iniciando..."
+    label.Parent = gui
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, 10)
+    c.Parent = label
+    local s = Instance.new("UIStroke")
+    s.Color = Color3.fromRGB(124, 58, 237)
+    s.Thickness = 1.5
+    s.Parent = label
+end
+
+local function status(t)
+    pcall(function() label.Text = t end)
+end
+
+------------------------------------------------------------------------
+-- deteccao da bola (mesma regra do hub)
+------------------------------------------------------------------------
+local BALL_WORDS = { "ball", "volley", "voley", "volei", "bola", "pelota", "sphere", "esfera", "vball" }
+local BAD_WORDS = { "spawn", "particle", "effect", "trigger", "zone", "marker", "goal", "decor", "fusion", "camera", "sound", "beam", "logo" }
 
 local function hasWord(name, words)
     local n = string.lower(tostring(name or ""))
@@ -74,313 +137,321 @@ local function inCharacter(part)
     end, false)
 end
 
-local function isSphere(part)
-    if part.ClassName ~= "Part" then return false end
-    return safe(function() return part.Shape == Enum.PartType.Ball end, false)
-end
-
 local function meshInfo(d)
     return safe(function()
         if d:IsA("MeshPart") then return tostring(d.MeshId) end
         local sm = d:FindFirstChildOfClass("SpecialMesh")
         if sm then return tostring(sm.MeshId) end
         return "no"
-    end, "erro")
+    end, "?")
 end
 
-local function partLine(d)
-    local size = safe(function() return d.Size end, Vector3.zero)
-    local pos = safe(function() return d.Position end, Vector3.zero)
-    local anch = safe(function() return d.Anchored end, true)
-    local vel = safe(function() return d.AssemblyLinearVelocity.Magnitude end, 0)
-    local trans = safe(function() return d.Transparency end, 0)
-    return string.format(
-        "- %s | %s | size=(%.2f,%.2f,%.2f) pos=(%.1f,%.1f,%.1f) anchored=%s vel=%.1f trans=%.2f mesh=%s",
-        path(d), safe(function() return d.ClassName end, "?"),
-        size.X, size.Y, size.Z,
-        pos.X, pos.Y, pos.Z,
-        tostring(anch), vel, trans, meshInfo(d)
-    )
-end
-
--- mesma regra da hitbox do hub
-local function ballScore(part)
-    local score = 0
-    local n = string.lower(safe(function() return part.Name end, ""))
-    if n == "ball" or n == "volleyball" or n == "bola" then score = score + 8 end
-    if not safe(function() return part.Anchored end, true) then score = score + 6 end
-    if safe(function() return part.AssemblyLinearVelocity.Magnitude end, 0) > 0.5 then
-        score = score + 4
-    end
-    if safe(function() return part:IsA("MeshPart") end, false) then
-        score = score + 1
-    end
-    if isSphere(part) then score = score + 3 end
-    if safe(function() return part.CanCollide end, true) == false then
-        score = score - 2
-    end
-    return score
+local function isSphere(part)
+    return safe(function()
+        return part.ClassName == "Part" and part.Shape == Enum.PartType.Ball
+    end, false)
 end
 
 local function isBallCandidate(part)
     if not part or not part:IsA("BasePart") then return false end
-    if inCharacter(part) then return false end
-    if hasWord(safe(function() return part.Name end, ""), BAD_WORDS) then
-        return false
-    end
     local size = safe(function() return part.Size end, Vector3.zero)
-    local small = size.X <= 12 and size.Y <= 12 and size.Z <= 12
-    if not small then return false end
-
-    if hasWord(safe(function() return part.Name end, ""), BALL_WORDS) then
-        return true
-    end
-
-    local mesh = string.lower(meshInfo(part))
-    if string.find(mesh, "ball", 1, true) then return true end
-
-    if isSphere(part) then return true end
-
-    return safe(function()
-        local a = part.Parent
-        local depth = 0
-        while a and a ~= Workspace and depth < 4 do
-            if hasWord(a.Name, BALL_WORDS) then return true end
-            a = a.Parent
-            depth = depth + 1
-        end
-        return false
-    end, false)
+    if size.X > 12 or size.Y > 12 or size.Z > 12 then return false end
+    local name = safe(function() return part.Name end, "")
+    if hasWord(name, BAD_WORDS) then return false end
+    local named = hasWord(name, BALL_WORDS)
+        or string.find(string.lower(meshInfo(part)), "ball", 1, true) ~= nil
+        or safe(function()
+            local a = part.Parent
+            local depth = 0
+            while a and a ~= Workspace and depth < 4 do
+                if Players:GetPlayerFromCharacter(a) or a:FindFirstChildOfClass("Humanoid") then
+                    return false
+                end
+                if hasWord(a.Name, BALL_WORDS) then return true end
+                a = a.Parent
+                depth = depth + 1
+            end
+            return false
+        end, false)
+    if inCharacter(part) then return named end
+    return named or isSphere(part)
 end
 
-------------------------------------------------------------------------
--- coleta
-------------------------------------------------------------------------
-w("=== FUSION DUMP v2 ===")
-w("data: " .. tostring(safe(function() return os.date("%Y-%m-%d %H:%M:%S") end, "?")))
-w("game: " .. tostring(safe(function() return game.Name end, "?")))
-w("placeId: " .. tostring(safe(function() return game.PlaceId end, "?")))
-w("jobId: " .. tostring(safe(function() return game.JobId end, "")))
-w("gravity: " .. tostring(safe(function() return Workspace.Gravity end, "?")))
-w("local player: " .. LP.Name .. " (" .. tostring(LP.UserId) .. ")")
-w("")
+local function ballScore(part)
+    local score = 0
+    local n = string.lower(safe(function() return part.Name end, ""))
+    if n == "ball" or n == "volleyball" or n == "bola" then score = score + 8 end
+    if safe(function() return part.Anchored end, true) then score = score - 3 else score = score + 6 end
+    if safe(function() return part.AssemblyLinearVelocity.Magnitude end, 0) > 0.5 then score = score + 4 end
+    if safe(function() return part:IsA("MeshPart") end, false) then score = score + 1 end
+    if isSphere(part) then score = score + 3 end
+    if safe(function() return part.CanCollide end, true) == false then score = score - 2 end
+    return score
+end
 
-local candidates, small = {}, {}
-
-local buildOk, buildErr = pcall(function()
-    --------------------------------------------------------------------
-    -- 1) partes candidatas (nome / model pai / mesh)
-    --------------------------------------------------------------------
-    w("### 1. CANDIDATAS A BOLA (fora de personagem)")
-    local total = 0
+local function findBall()
+    local best, bestScore = nil, -999
     for _, d in ipairs(Workspace:GetDescendants()) do
         if d:IsA("BasePart") and isBallCandidate(d) then
-            total = total + 1
-            candidates[#candidates + 1] = d
-            if total <= 40 then
-                w(partLine(d))
+            local s = ballScore(d)
+            if s > bestScore then best, bestScore = d, s end
+        end
+    end
+    return best
+end
+
+local function describePart(p)
+    return safe(function()
+        return string.format(
+            "%s | %s | size=%.2f,%.2f,%.2f | anch=%s coll=%s touch=%s query=%s | group=%s | vel=%.1f | trans=%.2f | mesh=%s",
+            path(p), p.ClassName, p.Size.X, p.Size.Y, p.Size.Z,
+            tostring(p.Anchored), tostring(p.CanCollide), tostring(p.CanTouch), tostring(p.CanQuery),
+            tostring(p.CollisionGroup), p.AssemblyLinearVelocity.Magnitude, p.Transparency, meshInfo(p))
+    end, "?")
+end
+
+local function tree(root, maxDepth, maxLines, title, skipName)
+    w("-- " .. title .. " --")
+    local n = 0
+    local function walk(inst, depth)
+        for _, c in ipairs(safe(function() return inst:GetChildren() end, {})) do
+            if n >= maxLines then return end
+            if c.Name ~= skipName then
+                n = n + 1
+                w(string.rep("  ", depth + 1) .. c.Name .. " [" .. c.ClassName .. "]")
+                if depth + 1 < maxDepth then walk(c, depth + 1) end
             end
         end
     end
-    w("total: " .. total)
-    w("")
-
-    --------------------------------------------------------------------
-    -- 2) partes pequenas soltas
-    --------------------------------------------------------------------
-    w("### 2. PARTES PEQUENAS NAO-ANCORADAS")
-    for _, d in ipairs(Workspace:GetDescendants()) do
-        if d:IsA("BasePart") and not inCharacter(d)
-            and not hasWord(safe(function() return d.Name end, ""), BAD_WORDS) then
-            local anch = safe(function() return d.Anchored end, true)
-            local size = safe(function() return d.Size end, Vector3.zero)
-            local m = math.max(size.X, size.Y, size.Z)
-            if not anch and m >= 0.3 and m <= 8 then
-                small[#small + 1] = { part = d, m = m }
-            end
-        end
-    end
-    table.sort(small, function(a, b) return a.m < b.m end)
-    local shown = 0
-    for _, item in ipairs(small) do
-        shown = shown + 1
-        if shown <= 30 then
-            w(partLine(item.part))
-        end
-    end
-    w("total: " .. #small)
-    w("")
-
-    --------------------------------------------------------------------
-    -- 3) models/folders com nome de bola
-    --------------------------------------------------------------------
-    w("### 3. MODELS/FOLDERS COM NOME DE BOLA")
-    local modelCount = 0
-    local function scanContainer(root, label)
-        for _, d in ipairs(root:GetDescendants()) do
-            local okName = safe(function() return d.Name end, "")
-            if (d:IsA("Model") or d:IsA("Folder")) and hasWord(okName, BALL_WORDS) then
-                modelCount = modelCount + 1
-                if modelCount <= 25 then
-                    local firstPart = safe(function()
-                        return d:FindFirstChildWhichIsA("BasePart", true)
-                    end, nil)
-                    w("- " .. label .. " " .. path(d)
-                        .. " | filhos=" .. tostring(#d:GetChildren())
-                        .. " | primeiraParte=" .. (firstPart and path(firstPart) or "nenhuma"))
-                end
-            end
-        end
-    end
-    pcall(scanContainer, Workspace, "[ws]")
-    pcall(scanContainer, ReplicatedStorage, "[rs]")
-    w("total: " .. modelCount)
-    w("")
-
-    --------------------------------------------------------------------
-    -- 4) remotes
-    --------------------------------------------------------------------
-    w("### 4. REMOTES (ReplicatedStorage)")
-    local remoteCount = 0
-    for _, d in ipairs(ReplicatedStorage:GetDescendants()) do
-        local okClass = safe(function() return d.ClassName end, "")
-        if okClass == "RemoteEvent" or okClass == "RemoteFunction"
-        or okClass == "UnreliableRemoteEvent" then
-            remoteCount = remoteCount + 1
-            if remoteCount <= 60 then
-                w("- " .. path(d))
-            end
-        end
-    end
-    w("total: " .. remoteCount)
-    w("")
-end)
-
-if not buildOk then
-    w("ERRO durante a coleta: " .. tostring(buildErr))
-    w("")
+    walk(root, 0)
+    if n >= maxLines then w("  ... (cortado em " .. maxLines .. " linhas)") end
 end
 
 ------------------------------------------------------------------------
--- 5) melhor candidato + teste de resize
+-- espiao de remotes (so registra o que VOCE dispara, 15s)
 ------------------------------------------------------------------------
-w("### 5. MELHOR CANDIDATO")
-local best, bestScore = nil, -999
-for _, d in ipairs(candidates) do
-    local score = ballScore(d)
-    if score > bestScore then
-        best, bestScore = d, score
+local t0 = os.clock()
+local spyActive = false
+local spyLog, spyCount = {}, {}
+local spyOk = false
+
+local function logCall(remote, method, args)
+    local p = path(remote)
+    spyCount[p] = (spyCount[p] or 0) + 1
+    if spyCount[p] > 12 then return end
+    local parts = {}
+    for i = 1, math.min(args.n, 8) do
+        parts[#parts + 1] = fmtValue(args[i])
     end
+    spyLog[#spyLog + 1] = string.format("[%.2fs] %s:%s(%s)", os.clock() - t0, p, method, table.concat(parts, ", "))
 end
 
-if not best and small[1] then
-    best = small[1].part
-    bestScore = -1
-    w("(nenhuma candidata por nome, usando a menor parte solta)")
+if hookmetamethod and getnamecallmethod then
+    spyOk = pcall(function()
+        local wrap = newcclosure or function(f) return f end
+        local old
+        old = hookmetamethod(game, "__namecall", wrap(function(self, ...)
+            local method = getnamecallmethod()
+            if spyActive and (method == "FireServer" or method == "InvokeServer") then
+                local args = table.pack(...)
+                task.spawn(function() pcall(logCall, self, method, args) end)
+            end
+            return old(self, ...)
+        end))
+    end)
 end
 
-if best then
-    local size0 = safe(function() return best.Size end, Vector3.zero)
-    w("escolhida: " .. path(best) .. " (score " .. tostring(bestScore) .. ")")
-    w("size: " .. tostring(size0))
-    w("transparency: " .. tostring(safe(function() return best.Transparency end, "?")))
-    w("color: " .. tostring(safe(function() return best.Color end, "?")))
-    w("anchored: " .. tostring(safe(function() return best.Anchored end, "?")))
+------------------------------------------------------------------------
+-- 1) cabecalho + estrutura
+------------------------------------------------------------------------
+status("FUSION DUMP · lendo o jogo...")
 
-    -- GetNetworkOwner e API server-only: chamar no client da erro e matava o dump
-    w("network owner: n/d (API server-only)")
+w("=== FUSION DUMP ===")
+w("data: " .. tostring(safe(function() return os.date("%Y-%m-%d %H:%M:%S") end, "?")))
+w("placeId: " .. tostring(game.PlaceId) .. " | jobId: " .. tostring(safe(function() return game.JobId end, "")))
+w("gravity: " .. tostring(safe(function() return Workspace.Gravity end, "?")))
+w("jogador: " .. LP.Name .. " | executor: " .. tostring(safe(function() return identifyexecutor() end, "?")))
+w("hookmetamethod: " .. tostring(hookmetamethod ~= nil) .. " | getcustomasset: " .. tostring(getcustomasset ~= nil)
+    .. " | writefile: " .. tostring(writefile ~= nil) .. " | Drawing: " .. tostring(Drawing ~= nil))
+w("")
 
-    if TEST_RESIZE then
-        local applied = false
-        pcall(function()
-            best.Size = size0 * 3
-            applied = true
-        end)
-        w("resize aplicado: " .. tostring(applied))
-        if applied then
-            task.wait(1.2)
-            local newSize = safe(function() return best.Size end, size0)
-            local diff = (newSize - size0 * 3).Magnitude
-            w(string.format("size depois de 1.2s: %s | revertido=%s",
-                tostring(newSize), tostring(diff > 0.05)))
-            pcall(function() best.Size = size0 end)
-            w("size restaurado: " .. tostring(safe(function() return best.Size end, "?")))
+tree(Workspace, 2, 150, "workspace (2 niveis)")
+w("")
+tree(RS, 3, 220, "ReplicatedStorage (3 niveis)")
+w("")
+tree(LP:FindFirstChild("PlayerScripts") or LP, 1, 40, "PlayerScripts")
+w("")
+tree(LP:FindFirstChild("PlayerGui") or LP, 1, 40, "PlayerGui", "FusionHub")
+w("")
+if LP.Character then
+    tree(LP.Character, 1, 60, "seu personagem")
+    w("")
+end
+
+w("-- todos os remotes do ReplicatedStorage --")
+do
+    local rc = 0
+    for _, d in ipairs(safe(function() return RS:GetDescendants() end, {})) do
+        local cls = safe(function() return d.ClassName end, "")
+        if cls == "RemoteEvent" or cls == "RemoteFunction" or cls == "UnreliableRemoteEvent" then
+            rc = rc + 1
+            if rc <= 150 then w("  " .. path(d) .. " [" .. cls .. "]") end
         end
     end
-else
-    w("NENHUMA parte candidata encontrada.")
+    w("  total: " .. rc)
 end
 w("")
 
-if DUMP_ALL_PARTS then
-    w("### 6. TODAS AS PARTES DO WORKSPACE")
-    local total = 0
-    for _, d in ipairs(Workspace:GetDescendants()) do
-        if d:IsA("BasePart") then
-            total = total + 1
-            if total <= 5000 then
-                w(partLine(d))
-            end
-        end
+------------------------------------------------------------------------
+-- 2) candidatas a bola
+------------------------------------------------------------------------
+status("FUSION DUMP · procurando a bola...")
+local cands, fast = {}, {}
+for _, d in ipairs(Workspace:GetDescendants()) do
+    if d:IsA("BasePart") then
+        if isBallCandidate(d) then cands[#cands + 1] = d end
+        local sp = safe(function()
+            return (not d.Anchored) and d.AssemblyLinearVelocity.Magnitude or 0
+        end, 0)
+        if sp > 12 and not inCharacter(d) then fast[#fast + 1] = d end
     end
-    w("total de partes: " .. total)
+end
+w("-- candidatas a bola: " .. #cands .. " --")
+for i = 1, math.min(#cands, 10) do w("  " .. describePart(cands[i])) end
+w("-- partes soltas rapidas (fora de personagem): " .. #fast .. " --")
+for i = 1, math.min(#fast, 8) do w("  " .. describePart(fast[i])) end
+w("")
+
+local ball = findBall()
+if ball then
+    w("-- BOLA ESCOLHIDA --")
+    w("  " .. describePart(ball))
+    w("  atributos: " .. fmtValue(safe(function() return ball:GetAttributes() end, {})))
+    w("  atributos do pai: " .. fmtValue(safe(function() return ball.Parent:GetAttributes() end, {})))
+    w("  filhos:")
+    local n = 0
+    for _, c in ipairs(safe(function() return ball:GetChildren() end, {})) do
+        n = n + 1
+        if n <= 20 then w("    " .. c.Name .. " [" .. c.ClassName .. "]") end
+    end
+    w("")
+else
+    w("-- NENHUMA BOLA ENCONTRADA (entre numa partida com a bola em jogo) --")
     w("")
 end
 
+------------------------------------------------------------------------
+-- 3) janela de captura: amostras + toques + remotes
+------------------------------------------------------------------------
+local samples, touches = {}, {}
+local touchConn
+if ball then
+    touchConn = safe(function()
+        return ball.Touched:Connect(function(other)
+            if #touches < 30 then
+                touches[#touches + 1] = string.format("[%.2fs] %s", os.clock() - t0, path(other))
+            end
+        end)
+    end, nil)
+end
+
+spyActive = true
+local total = SPY_SECONDS * SAMPLES_PER_SEC
+local lastFind = os.clock()
+for i = 1, total do
+    if i % SAMPLES_PER_SEC == 1 then
+        status(string.format("FUSION DUMP · FACA UMA BATIDA NA BOLA · %ds", math.ceil((total - i) / SAMPLES_PER_SEC) + 1))
+    end
+    if (not ball or not ball.Parent) and os.clock() - lastFind > 1 then
+        lastFind = os.clock()
+        ball = findBall()
+    end
+    if ball and ball.Parent and #samples < 70 then
+        local line = safe(function()
+            local pos, vel = ball.Position, ball.AssemblyLinearVelocity
+            local dist = safe(function()
+                local hrp = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
+                return hrp and string.format("%.1f", (hrp.Position - pos).Magnitude) or "?"
+            end, "?")
+            return string.format("[%.2fs] pos=(%.1f,%.1f,%.1f) vel=(%.1f,%.1f,%.1f) size=%.2f anch=%s distJogador=%s",
+                os.clock() - t0, pos.X, pos.Y, pos.Z, vel.X, vel.Y, vel.Z, ball.Size.X, tostring(ball.Anchored), dist)
+        end, nil)
+        if line then samples[#samples + 1] = line end
+    end
+    task.wait(1 / SAMPLES_PER_SEC)
+end
+spyActive = false
+if touchConn then pcall(function() touchConn:Disconnect() end) end
+
+w("-- amostras da bola (" .. SPY_SECONDS .. "s) --")
+for _, l in ipairs(samples) do w("  " .. l) end
+if #samples == 0 then w("  (sem amostras: bola nao encontrada)") end
+w("")
+w("-- partes que tocaram a bola (Touched) --")
+for _, l in ipairs(touches) do w("  " .. l) end
+if #touches == 0 then w("  (nenhum toque registrado)") end
+w("")
+w("-- remotes disparados por voce na janela (espiao " .. (spyOk and "ligado" or "INDISPONIVEL neste executor") .. ") --")
+for _, l in ipairs(spyLog) do w("  " .. l) end
+if #spyLog == 0 then w("  (nenhum)") end
+w("  contagem por remote:")
+for p, c in pairs(spyCount) do w("    " .. c .. "x " .. p) end
+w("")
+
+------------------------------------------------------------------------
+-- 4) teste de resize
+------------------------------------------------------------------------
+status("FUSION DUMP · testando resize...")
+if ball and ball.Parent then
+    local okRead, s0 = pcall(function() return ball.Size end)
+    if okRead then
+        local c0 = safe(function() return ball.Transparency end, 0)
+        local okSet = pcall(function()
+            ball.Size = s0 * 3
+            ball.Transparency = 0.5
+        end)
+        task.wait(1.2)
+        local s1 = safe(function() return ball.Size end, s0)
+        local reverted = okSet and math.abs(s1.X - s0.X * 3) > 0.05
+        w("-- teste de resize x3 --")
+        w(string.format("  aplicou=%s | tamanho antes=%.2f | depois de 1.2s=%.2f (alvo %.2f) | desfeito pelo jogo=%s",
+            tostring(okSet), s0.X, s1.X, s0.X * 3, tostring(reverted)))
+        pcall(function()
+            ball.Size = s0
+            ball.Transparency = c0
+        end)
+        w("  restaurado: " .. tostring(safe(function() return ball.Size end, "?")))
+    end
+else
+    w("-- teste de resize: sem bola --")
+end
 w("=== FIM ===")
 
+------------------------------------------------------------------------
+-- saida
+------------------------------------------------------------------------
 local text = table.concat(out, "\n")
-
-------------------------------------------------------------------------
--- salvar (verificando de verdade com isfile)
-------------------------------------------------------------------------
-local attempts = {
-    "fusion_dump.txt",
-    "/sdcard/Download/fusion_dump.txt",
-    "/storage/emulated/0/Download/fusion_dump.txt",
-    "/sdcard/Arceus X/Workspace/fusion_dump.txt",
-    "/sdcard/Arceus X/workspace/fusion_dump.txt",
-}
-
-local saved = {}
-local wrote = {}
-if writefile then
-    for _, p in ipairs(attempts) do
-        local okWrite = pcall(function() writefile(p, text) end)
-        if okWrite then wrote[#wrote + 1] = p end
-        local exists = false
-        if isfile then
-            exists = safe(function() return isfile(p) end, false)
-        end
-        if exists then
-            saved[#saved + 1] = p
-        end
-    end
-end
-
-if #saved > 0 then
-    print("[FUSION DUMP] arquivo confirmado em " .. tostring(#saved) .. " lugar(es)")
-elseif #wrote > 0 then
-    print("[FUSION DUMP] writefile respondeu OK, mas isfile nao confirmou:")
-    for _, p in ipairs(wrote) do print("  -> " .. p) end
-else
-    print("[FUSION DUMP] nao consegui salvar arquivo")
-end
-
-if #saved == 0 and #wrote == 0 then
-    print("[FUSION DUMP] writefile nao funcionou neste executor. resumo:")
-    print("  candidatas: " .. tostring(#candidates) .. " | soltas: " .. tostring(#small))
-    if best then
-        print("  melhor: " .. path(best))
-        print("  size: " .. tostring(safe(function() return best.Size end, "?")))
-    end
-end
-
+local copied = false
 if setclipboard then
-    local okClip = pcall(function() setclipboard(text) end)
-    if okClip then
-        print("[FUSION DUMP] texto copiado (cole no chat)")
-    end
+    copied = pcall(function() setclipboard(text) end)
+end
+local saved = false
+if writefile then
+    saved = pcall(function() writefile("fusion_dump.txt", text) end)
 end
 
-print("[FUSION DUMP] pronto")
+-- console em pedacos (limite de tamanho por print)
+for i = 1, #text, 3000 do
+    print(string.sub(text, i, i + 2999))
+end
+
+if copied then
+    status("FUSION DUMP · COPIADO! cole no chat")
+elseif saved then
+    status("FUSION DUMP · salvo em fusion_dump.txt")
+else
+    status("FUSION DUMP · veja o console (sem clipboard)")
+end
+task.delay(8, function()
+    pcall(function() gui:Destroy() end)
+end)
