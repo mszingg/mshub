@@ -16,14 +16,15 @@ do
         hitRange = 14,      -- servidor so aceita < 20 studs (Physics.canInteract)
         cooldown = 0.45,    -- tempo entre golpes
         zone = 55,          -- normal: so corre atras da bola dentro dessa distancia da posicao inicial
+        opInterval = 0.9,   -- OP: segundos entre cada teleporte na bola
         padRadius = 5,      -- distancia (studs) para considerar que chegou no circulo
         joinRetry = 7,      -- segundos ate tentar entrar de novo
         knit = "sleitnick_knit",
         playPath = { "Volleyball Lobby", "Interactables", "PLAY", "Glow" },
     }
 
-    local farm = { on = false, mode = "normal", team = 1, pos = 3 }
-    local st = { text = "desligado", ok = false, lastJoin = -1e9, lastHit = -1e9, lastPick = -1e9, home = nil, last = 0 }
+    local farm = { on = false, mode = "normal", team = 0, pos = 3 }   -- team 0 = automatico
+    local st = { text = "desligado", ok = false, lastJoin = -1e9, lastHit = -1e9, lastPick = -1e9, lastTp = -1e9, home = nil, last = 0 }
 
     ------------------------------------------------------------------
     -- remotes do Knit
@@ -72,6 +73,13 @@ do
         local hum = ch:FindFirstChildOfClass("Humanoid")
         local hrp = ch:FindFirstChild("HumanoidRootPart")
         if hum and hrp and hum.Health > 0 then return hum, hrp end
+    end
+    local function held(ball)
+        for _, p in ipairs(Players:GetPlayers()) do
+            local ch = p.Character
+            if ch and ball:IsDescendantOf(ch) then return true end
+        end
+        return false
     end
     local function inLobby(hrp) return hrp.Position.Z < CFG.lobbyZ end
     local function flat(v) return Vector3.new(v.X, 0, v.Z) end
@@ -190,22 +198,57 @@ do
             end
         end
     end
-    -- botoes numerados da tela, preferindo a posicao/time pedidos
+    -- slot = ancestral do botao que ainda tem so 1 botao numerado; ocupado se tem nome/avatar
+    local function slotRoot(btn, sg)
+        local cur = btn
+        while cur.Parent and cur.Parent ~= sg do
+            local n = 0
+            for _, d in ipairs(cur.Parent:GetDescendants()) do
+                if d:IsA("GuiButton") and numberOf(d) then n = n + 1 if n > 1 then break end end
+            end
+            if n > 1 then break end
+            cur = cur.Parent
+        end
+        return cur
+    end
+    local function isTaken(root)
+        for _, d in ipairs(root:GetDescendants()) do
+            if d:IsA("TextLabel") and shown(d, root) then
+                local t = d.Text or ""
+                if t ~= "" and not string.match(t, "^%s*%d%s*$") then return true end
+            elseif (d:IsA("ImageLabel") or d:IsA("ViewportFrame")) and shown(d, root) then
+                local img = d:IsA("ImageLabel") and d.Image or ""
+                if string.find(img, "rbxthumb", 1, true) or string.find(img, "headshot", 1, true)
+                    or string.find(img, "Avatar", 1, true) then return true end
+            end
+        end
+        return false
+    end
+    -- slots numerados: livres primeiro, no time com vaga (automatico) ou no time escolhido
     local function candidates(sg)
-        local list = {}
+        local mid = (sg.AbsoluteSize.X or 0) / 2
+        local all, free = {}, { [1] = 0, [2] = 0 }
         for _, d in ipairs(sg:GetDescendants()) do
             if d:IsA("GuiButton") and shown(d, sg) and d.AbsoluteSize.X > 8 then
                 local n = numberOf(d)
-                if n then list[#list + 1] = { b = d, n = n, x = d.AbsolutePosition.X } end
+                if n then
+                    local cx = d.AbsolutePosition.X + d.AbsoluteSize.X / 2
+                    local side = (cx < mid) and 1 or 2
+                    local taken = isTaken(slotRoot(d, sg))
+                    all[#all + 1] = { b = d, n = n, side = side, taken = taken }
+                    if not taken then free[side] = free[side] + 1 end
+                end
             end
         end
-        local sign = (farm.team == 1) and 1 or -1
-        table.sort(list, function(a, c)
-            local am, cm = (a.n == farm.pos) and 0 or 1, (c.n == farm.pos) and 0 or 1
+        local want = farm.team
+        if want == 0 then want = (free[1] >= free[2]) and 1 or 2 end
+        table.sort(all, function(a, c)
+            if a.taken ~= c.taken then return not a.taken end
+            local am, cm = (a.side == want) and 0 or 1, (c.side == want) and 0 or 1
             if am ~= cm then return am < cm end
-            return a.x * sign < c.x * sign
+            return a.n < c.n
         end)
-        return list
+        return all, free
     end
     local function clickBtn(b, sg)
         pcall(function() if firesignal then firesignal(b.MouseButton1Click) end end)
@@ -233,8 +276,8 @@ do
         st.lastJoin = os.clock()
         task.spawn(function()
             task.wait(0.5)
-            local ok, res = call("GameService", "RequestJoin", farm.team, farm.pos)
-            st.text = string.format("entrando (time %d, pos %d): %s", farm.team, farm.pos,
+            local ok, res = call("GameService", "RequestJoin", (farm.team == 0 and 1 or farm.team), farm.pos)
+            st.text = string.format("entrando (time %d, pos %d): %s", (farm.team == 0 and 1 or farm.team), farm.pos,
                 ok and tostring(res) or ("erro " .. tostring(res)))
         end)
     end
@@ -243,6 +286,11 @@ do
     -- loop
     ------------------------------------------------------------------
     local function stepNormal(hum, hrp, ball)
+        if held(ball) then
+            hum:MoveTo(hrp.Position)
+            st.text = "bola na mao (saque), parado"
+            return
+        end
         local center = courtCenter(hrp)
         st.home = st.home or hrp.Position
         local bp = ball.Position
@@ -274,15 +322,23 @@ do
     end
 
     local function stepOP(hum, hrp, ball)
+        if held(ball) then
+            st.text = "bola na mao (saque), parado"
+            return
+        end
+        if os.clock() - st.lastTp < CFG.opInterval then
+            pcall(function() hrp.AssemblyLinearVelocity = Vector3.new(0, 0, 0) end)
+            return
+        end
+        st.lastTp = os.clock()
         local center = courtCenter(hrp)
         local bp = ball.Position
         local look = unit(center - hrp.Position)
-        -- fica em cima da bola e bate
         pcall(function() hrp.CFrame = CFrame.new(bp + Vector3.new(0, 3, 0), bp + Vector3.new(0, 3, 0) + look) end)
         pcall(function() hrp.AssemblyLinearVelocity = Vector3.new(0, 0, 0) end)
-        if os.clock() - st.lastHit >= CFG.cooldown * 0.7 then
-            hit("Bump", ball, look, Vector3.new(0, 0, 0), false)
-        end
+        task.delay(0.15, function()
+            if farm.on and ball.Parent then hit("Bump", ball, look, Vector3.new(0, 0, 0), false) end
+        end)
     end
 
     local acc = 0
@@ -314,12 +370,15 @@ do
                 if okp and sg then
                     if os.clock() - st.lastPick >= 1.2 then
                         st.lastPick = os.clock()
-                        local list = candidates(sg)
+                        local list, free = candidates(sg)
                         if #list > 0 then
-                            st.pickIdx = (st.pickIdx or 0) % #list + 1
+                            -- so os livres (se a deteccao achou algum); senao tenta todos
+                            local nfree = free[1] + free[2]
+                            local lim = (nfree > 0) and nfree or #list
+                            st.pickIdx = (st.pickIdx or 0) % lim + 1
                             local c = list[st.pickIdx]
                             clickBtn(c.b, sg)
-                            st.text = string.format("clicando na posicao %d (%d/%d)", c.n, st.pickIdx, #list)
+                            st.text = string.format("vagas E:%d D:%d | clicando slot %d (lado %d)", free[1], free[2], c.n, c.side)
                         else
                             st.text = "tela de escolha aberta, sem botoes numerados"
                         end
@@ -353,7 +412,7 @@ do
     local row = makeToggle(list, 0, "Auto farm", false, function(on)
         farm.on = on
         if F.predForce then F.predForce(on) end
-        st.home, st.lastJoin, st.lastHit, st.lastPick, st.pickIdx, st.arrived = nil, -1e9, -1e9, -1e9, nil, nil
+        st.home, st.lastJoin, st.lastHit, st.lastPick, st.pickIdx, st.arrived, st.lastTp = nil, -1e9, -1e9, -1e9, nil, nil, -1e9
         st.text = on and "ligado" or "desligado"
         if not on then
             local hum = myParts()
@@ -394,9 +453,8 @@ do
     end
     segRow(1, "Modo", { { text = "Normal", value = "normal" }, { text = "OP", value = "op" } },
         function() return farm.mode end, function(v) farm.mode = v end)
-    segRow(2, "Time", { { text = "1", value = 1 }, { text = "2", value = 2 } },
+    segRow(2, "Time", { { text = "Auto", value = 0 }, { text = "1", value = 1 }, { text = "2", value = 2 } },
         function() return farm.team end, function(v) farm.team = v end)
-    makeSlider(panel, 3, "Posição", 1, 6, farm.pos, function(v) farm.pos = math.floor(v + 0.5) end, 1, "", nil, "")
 
     local lbl = new("TextLabel", {
         Size = UDim2.new(1, 0, 0, 34),
