@@ -1209,6 +1209,12 @@ local function ballScore(part)
     local score = 0
     local n = string.lower(part.Name)
     if n == "ball" or n == "volleyball" or n == "bola" then score = score + 8 end
+    -- bola do jogo: Workspace.CLIENT_BALL_<id> (Model com Cube.001)
+    local okc, isClient = pcall(function()
+        return part:FindFirstAncestorWhichIsA("Model") ~= nil
+            and string.find(string.lower(part:FindFirstAncestorWhichIsA("Model").Name), "client_ball", 1, true) ~= nil
+    end)
+    if okc and isClient then score = score + 20 end
     if not part.Anchored then
         score = score + 6
     else
