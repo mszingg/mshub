@@ -858,10 +858,11 @@ card(pInicio, 216, 64, "Tema", "preto & roxo", "UI")
 
 -- COMBATE ------------------------------------------------------------
 local pCombate = makePage("combate")
-pageHeader(pCombate, "Combate", "hitbox expansível da bola")
+pageHeader(pCombate, "Combate", "hitbox da bola + esp de jogadores")
 
 local hubAlive = true
 local hitbox = { on = false, size = 12, saved = {}, ball = nil }
+local esp = { on = false, hl = {} }
 
 ------------------------------------------------------------------------
 -- HITBOX DA BOLA  (expande só a bola, nunca o personagem)
@@ -925,7 +926,7 @@ end
 -- status da hitbox
 local statusRow = new("Frame", {
     Size = UDim2.new(1, 0, 0, 44),
-    Position = UDim2.new(0, 0, 0, 176),
+    Position = UDim2.new(0, 0, 0, 228),
     BackgroundColor3 = C.item,
     BorderSizePixel = 0,
 }, pCombate)
@@ -946,29 +947,96 @@ local statusLbl = new("TextLabel", {
     Position = UDim2.new(0, 30, 0, 0),
     BackgroundTransparency = 1,
     Font = FONT_M,
-    Text = "hitbox desativada",
+    Text = "tudo desativado",
     TextSize = 11,
     TextColor3 = C.muted,
     TextXAlignment = Enum.TextXAlignment.Left,
 }, statusRow)
 
 local function refreshStatus()
-    if not hitbox.on then
+    local bits = {}
+    if esp.on then
+        local n = 0
+        for _ in pairs(esp.hl) do n = n + 1 end
+        bits[#bits + 1] = "esp: " .. n .. (n == 1 and " jogador" or " jogadores")
+    end
+    if hitbox.on then
+        if hitbox.ball then
+            bits[#bits + 1] = "bola " .. math.floor(hitbox.size) .. " studs"
+        else
+            bits[#bits + 1] = "procurando bola"
+        end
+    end
+    if #bits == 0 then
         statusDot.BackgroundColor3 = C.muted
         statusLbl.TextColor3 = C.muted
-        statusLbl.Text = "hitbox desativada"
-    elseif hitbox.ball then
-        statusDot.BackgroundColor3 = C.green
-        statusLbl.TextColor3 = C.green
-        statusLbl.Text = "bola: " .. hitbox.ball.Name .. " · " .. tostring(math.floor(hitbox.size)) .. " studs"
-    else
+        statusLbl.Text = "tudo desativado"
+        return
+    end
+    statusLbl.Text = table.concat(bits, " · ")
+    if hitbox.on and not hitbox.ball then
         statusDot.BackgroundColor3 = C.purple2
         statusLbl.TextColor3 = C.purple2
-        statusLbl.Text = "procurando a bola..."
+    else
+        statusDot.BackgroundColor3 = C.green
+        statusLbl.TextColor3 = C.green
     end
 end
 
-makeToggle(pCombate, 46, "Expandir hitbox da bola", false, function(on)
+------------------------------------------------------------------------
+-- ESP DE JOGADORES  (Highlight, funciona em mobile/Arceus)
+------------------------------------------------------------------------
+local function clearEsp()
+    for _, h in pairs(esp.hl) do
+        if h then pcall(function() h:Destroy() end) end
+    end
+    esp.hl = {}
+end
+
+local function applyEsp()
+    local seen = {}
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= LP then
+            local char = plr.Character
+            if char and char:FindFirstChild("HumanoidRootPart") then
+                local h = esp.hl[plr]
+                if not h or h.Parent ~= char then
+                    if h then pcall(function() h:Destroy() end) end
+                    h = new("Highlight", {
+                        Name = "FusionESP",
+                        FillColor = C.purple,
+                        FillTransparency = 0.72,
+                        OutlineColor = C.purple2,
+                        OutlineTransparency = 0,
+                        DepthMode = Enum.HighlightDepthMode.AlwaysOnTop,
+                        Adornee = char,
+                        Parent = char,
+                    })
+                    esp.hl[plr] = h
+                end
+                seen[plr] = true
+            end
+        end
+    end
+    for plr, h in pairs(esp.hl) do
+        if not seen[plr] then
+            if h then pcall(function() h:Destroy() end) end
+            esp.hl[plr] = nil
+        end
+    end
+end
+
+makeToggle(pCombate, 46, "Ativar ESP", false, function(on)
+    esp.on = on
+    if on then
+        applyEsp()
+    else
+        clearEsp()
+    end
+    refreshStatus()
+end)
+
+makeToggle(pCombate, 104, "Expandir hitbox da bola", false, function(on)
     hitbox.on = on
     if not on then
         restoreHitbox()
@@ -978,7 +1046,7 @@ makeToggle(pCombate, 46, "Expandir hitbox da bola", false, function(on)
     refreshStatus()
 end)
 
-makeSlider(pCombate, 104, "Tamanho da hitbox (studs)", 1, 60, 12, function(v)
+makeSlider(pCombate, 162, "Tamanho da hitbox (studs)", 1, 60, 12, function(v)
     hitbox.size = v
     if hitbox.on then
         applyHitbox()
@@ -988,10 +1056,10 @@ end)
 
 new("TextLabel", {
     Size = UDim2.new(1, 0, 0, 16),
-    Position = UDim2.new(0, 4, 0, 234),
+    Position = UDim2.new(0, 4, 0, 278),
     BackgroundTransparency = 1,
     Font = FONT,
-    Text = "expande apenas a bola · personagem fica intacto",
+    Text = "hitbox só na bola · personagem intacto",
     TextSize = 10,
     TextColor3 = C.muted,
     TextXAlignment = Enum.TextXAlignment.Left,
@@ -999,8 +1067,13 @@ new("TextLabel", {
 
 task.spawn(function()
     while hubAlive do
+        if esp.on then
+            applyEsp()
+        end
         if hitbox.on then
             applyHitbox()
+        end
+        if esp.on or hitbox.on then
             refreshStatus()
         end
         task.wait(0.4)
@@ -1261,6 +1334,7 @@ float.TouchTap:Connect(reopen)
 local function Unload()
     hubAlive = false
     restoreHitbox()
+    clearEsp()
     for _, c in ipairs(conns) do
         pcall(function() c:Disconnect() end)
     end
