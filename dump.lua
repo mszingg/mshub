@@ -244,8 +244,41 @@ local spyActive = false
 local spyLog, spyCount = {}, {}
 local spyOk = false
 
+-- bolas vivas agora (Models/pecas com nome de bola, fora do lobby/mapa)
+local SKIPN = { ["Volleyball Lobby"] = true, Map = true, Effects = true, CutsceneCourt = true, LightingZones = true }
+local function liveBalls()
+    local out = {}
+    for _, d in ipairs(Workspace:GetDescendants()) do
+        if (d:IsA("Model") or d:IsA("BasePart")) and hasWord(d.Name, BALL_WORDS) and not hasWord(d.Name, BAD_WORDS) then
+            local top = d
+            while top.Parent and top.Parent ~= Workspace do top = top.Parent end
+            if not SKIPN[top.Name] and not (d.Parent and d.Parent:IsA("Model") and hasWord(d.Parent.Name, BALL_WORDS)) then
+                local pos = safe(function() return d:IsA("Model") and d:GetPivot().Position or d.Position end, nil)
+                local dist = safe(function()
+                    local hrp = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
+                    return hrp and pos and (hrp.Position - pos).Magnitude or nil
+                end, nil)
+                out[#out + 1] = string.format("%s [%s] pos=%s dist=%s attrs=%s",
+                    path(d), d.ClassName,
+                    pos and string.format("(%.1f,%.1f,%.1f)", pos.X, pos.Y, pos.Z) or "?",
+                    dist and string.format("%.1f", dist) or "?",
+                    fmtValue(safe(function() return d:GetAttributes() end, {})))
+                if #out >= 4 then break end
+            end
+        end
+    end
+    return out
+end
+
 local function logCall(remote, method, args)
     local p = path(remote)
+    if string.find(p, "BallService", 1, true) then
+        pcall(function()
+            for _, l in ipairs(liveBalls()) do
+                spyLog[#spyLog + 1] = string.format("[%.2fs]    bola viva na hora do remote: %s", os.clock() - t0, l)
+            end
+        end)
+    end
     spyCount[p] = (spyCount[p] or 0) + 1
     if spyCount[p] > 12 then return end
     local parts = {}
