@@ -75,14 +75,14 @@ local function border(o, col, th, trans)
     }, o)
 end
 
--- clique unico: evita MouseButton1Click + TouchTap dispararem juntos (toggle "nao muda")
+-- clique unico: cobre mouse/touch e evita disparo duplo (MouseButton1Click + TouchTap)
 local function onClick(obj, fn)
     local last = 0
-    local function fire(...)
-        local now = os.clock()
-        if now - last < 0.3 then return end
+    local function fire()
+        local now = DateTime.now().UnixTimestampMillis
+        if now - last < 250 then return end
         last = now
-        fn(...)
+        fn()
     end
     obj.MouseButton1Click:Connect(fire)
     if obj.TouchTap then
@@ -612,6 +612,14 @@ local function makeToggle(parent, y, label, default, onChange, rowH)
     }, row)
     onClick(btn, function()
         state = not state
+        -- feedback no toque (confirma que o clique chegou)
+        row.BackgroundColor3 = Color3.fromRGB(48, 34, 72)
+        task.delay(0.12, function()
+            if row and row.Parent then
+                row.BackgroundColor3 = C.item
+            end
+        end)
+        print("[FUSION] " .. label .. " -> " .. (state and "on" or "off"))
         apply()
     end)
     return row
