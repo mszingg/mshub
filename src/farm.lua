@@ -16,6 +16,7 @@ do
         hitRange = 14,      -- servidor so aceita < 20 studs (Physics.canInteract)
         cooldown = 0.45,    -- tempo entre golpes
         zone = 55,          -- normal: so corre atras da bola dentro dessa distancia da posicao inicial
+        padRadius = 5,      -- distancia (studs) para considerar que chegou no circulo
         joinRetry = 7,      -- segundos ate tentar entrar de novo
         knit = "sleitnick_knit",
         playPath = { "Volleyball Lobby", "Interactables", "PLAY", "Glow" },
@@ -158,15 +159,8 @@ do
         end
         return o
     end
-    local function tryJoin(hrp)
+    local function tryJoin()
         st.lastJoin = os.clock()
-        local pad = playPad()
-        if pad and pad:IsA("BasePart") then
-            pcall(function() hrp.CFrame = pad.CFrame * CFrame.new(0, 3, 0) end)
-            if firetouchinterest then
-                pcall(function() firetouchinterest(hrp, pad, 0); firetouchinterest(hrp, pad, 1) end)
-            end
-        end
         task.spawn(function()
             task.wait(0.5)
             local ok, res = call("GameService", "RequestJoin", farm.team, farm.pos)
@@ -233,10 +227,21 @@ do
             if inLobby(hrp) then
                 st.home = nil
                 st.ok = false
-                if os.clock() - st.lastJoin >= CFG.joinRetry then
-                    tryJoin(hrp)
-                elseif st.text == "" or string.sub(st.text, 1, 7) ~= "entrand" then
-                    st.text = "no lobby, entrando..."
+                local pad = playPad()
+                if pad then
+                    local dist = flat(pad.Position - hrp.Position).Magnitude
+                    if dist > CFG.padRadius then
+                        st.arrived = nil
+                        hum:MoveTo(Vector3.new(pad.Position.X, hrp.Position.Y, pad.Position.Z))
+                        st.text = string.format("andando ate o circulo (%.0f studs)", dist)
+                        return
+                    end
+                end
+                st.arrived = st.arrived or os.clock()
+                if os.clock() - st.arrived >= 1 and os.clock() - st.lastJoin >= CFG.joinRetry then
+                    tryJoin()
+                elseif string.sub(st.text, 1, 7) ~= "entrand" then
+                    st.text = "no circulo, aguardando..."
                 end
                 return
             end
