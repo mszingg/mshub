@@ -6,8 +6,7 @@ root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 order = re.search(r'local ORDER = \{([^}]*)\}', open(os.path.join(root, 'main.lua'), encoding='utf-8').read()).group(1)
 order = re.findall(r'"(\w+)"', order)
 mainsrc = open(os.path.join(root, 'main.lua'), encoding='utf-8').read()
-i = mainsrc.index('local Splash = {}'); j = mainsrc.index('local function fail')
-splash = mainsrc[i:j]
+splash = 'local Splash = (function()\n' + open(os.path.join(root, 'src', 'splash.lua'), encoding='utf-8').read() + '\nend)()'
 out = ['-- Fusion Hub (bundle)', 'local F = {}', 'local M = {}', splash, 'Splash.show()']
 for n in order:
     src = open(os.path.join(root, 'src', n + '.lua'), encoding='utf-8').read()
