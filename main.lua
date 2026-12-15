@@ -1,11 +1,8 @@
 --[[
-    ╔══════════════════════════════════════════════╗
-    ║   FUSION HUB · Volleyball Legends            ║
-    ║   Interface preto/roxo · avatar 3D girando   ║
-    ╚══════════════════════════════════════════════╝
-    Interface + ESP (linha cabeça → bola), ball predictor e hitbox.
-    Tudo client-side. Abas: Início · Combate · Config · Jogo · Loja
-    Botões: ✕ fecha (vira botão flutuante) · □ maximiza
+    FUSION HUB · Volleyball Legends
+    Interface preta/roxa com avatar 3D girando e busca. Abas vazias por enquanto.
+    Botão quadrado (ícone F) no canto superior direito abre e fecha a janela.
+    A versão anterior (ESP, predictor, hitbox) está em legacy.lua.
 ]]
 
 local Players          = game:GetService("Players")
@@ -28,15 +25,15 @@ end
 -- CORES / FONTES  (preto + roxo)
 ------------------------------------------------------------------------
 local C = {
-    bg      = Color3.fromRGB(9, 8, 13),
-    body    = Color3.fromRGB(6, 5, 9),
-    rail    = Color3.fromRGB(12, 10, 18),
-    item    = Color3.fromRGB(21, 16, 30),
-    stroke  = Color3.fromRGB(38, 28, 55),
-    discord = Color3.fromRGB(18, 14, 26),
+    bg      = Color3.fromRGB(16, 11, 26),
+    body    = Color3.fromRGB(12, 8, 20),
+    rail    = Color3.fromRGB(19, 13, 31),
+    item    = Color3.fromRGB(27, 19, 44),
+    stroke  = Color3.fromRGB(46, 33, 72),
+    discord = Color3.fromRGB(24, 17, 38),
     text    = Color3.fromRGB(246, 246, 250),
     muted   = Color3.fromRGB(150, 142, 168),
-    purple  = Color3.fromRGB(139, 92, 246),
+    purple  = Color3.fromRGB(124, 58, 237),
     purple2 = Color3.fromRGB(168, 85, 247),
     green   = Color3.fromRGB(74, 222, 128),
 }
@@ -161,7 +158,7 @@ local main = new("Frame", {
     ClipsDescendants = true,
     Visible = true,
 }, screen)
-corner(main, UDim.new(0, 16))
+corner(main, UDim.new(0, 20))
 border(main, C.stroke)
 
 local uiScale = new("UIScale", { Scale = 1 }, main)
@@ -192,27 +189,68 @@ hookCamera()
 bind(Workspace:GetPropertyChangedSignal("CurrentCamera"), hookCamera)
 
 ------------------------------------------------------------------------
--- BOTÃO FLUTUANTE (reabrir a interface)
+-- BOTÃO NO CANTO SUPERIOR DIREITO (abre/fecha a interface)
 ------------------------------------------------------------------------
+-- logo "F" embutido (PNG 128x128 em base64): vira arquivo e depois asset
+local LOGO_B64 = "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"
+
+local function b64decode(data)
+    local chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+    data = string.gsub(data, "[^" .. chars .. "=]", "")
+    local bits = string.gsub(data, ".", function(x)
+        if x == "=" then return "" end
+        local f = string.find(chars, x, 1, true) - 1
+        local r = ""
+        for i = 6, 1, -1 do
+            r = r .. ((f % 2 ^ i - f % 2 ^ (i - 1) > 0) and "1" or "0")
+        end
+        return r
+    end)
+    local out = string.gsub(bits, "%d%d%d?%d?%d?%d?%d?%d?", function(x)
+        if #x ~= 8 then return "" end
+        local c = 0
+        for i = 1, 8 do
+            if string.sub(x, i, i) == "1" then c = c + 2 ^ (8 - i) end
+        end
+        return string.char(c)
+    end)
+    return out
+end
+
+local logoSlots = {}   -- { img = ImageLabel, fb = TextLabel }
+
+-- quadrado no canto superior direito: abre/fecha a janela
 local float = new("TextButton", {
-    Size = UDim2.new(0, 54, 0, 54),
-    Position = UDim2.new(1, -78, 1, -100),
-    BackgroundColor3 = C.bg,
+    Size = UDim2.new(0, 52, 0, 52),
+    AnchorPoint = Vector2.new(1, 0),
+    Position = UDim2.new(1, -16, 0, 12),
+    BackgroundColor3 = Color3.fromRGB(0, 0, 0),
     BorderSizePixel = 0,
     Text = "",
     AutoButtonColor = false,
-    Visible = false,
+    Visible = true,
 }, screen)
-corner(float, UDim.new(1, 0))
-new("UIStroke", { Color = C.purple, Thickness = 1, Transparency = 0.3 }, float)
-new("TextLabel", {
-    Size = UDim2.new(1, 0, 1, 0),
-    BackgroundTransparency = 1,
-    Font = FONT_B,
-    Text = "BH",
-    TextSize = 17,
-    TextColor3 = C.text,
-}, float)
+corner(float, UDim.new(0, 12))
+new("UIStroke", { Color = C.purple, Thickness = 1.5, Transparency = 0.2 }, float)
+do
+    local img = new("ImageLabel", {
+        Size = UDim2.new(1, -6, 1, -6),
+        Position = UDim2.new(0.5, 0, 0.5, 0),
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        BackgroundTransparency = 1,
+        ImageTransparency = 1,
+        ScaleType = Enum.ScaleType.Fit,
+    }, float)
+    local fb = new("TextLabel", {
+        Size = UDim2.new(1, 0, 1, 0),
+        BackgroundTransparency = 1,
+        Font = FONT_B,
+        Text = "F",
+        TextSize = 26,
+        TextColor3 = C.text,
+    }, float)
+    logoSlots[#logoSlots + 1] = { img = img, fb = fb }
+end
 
 -- evita que clicar num botão do topo arraste a janela
 local uiPressed = false
@@ -227,97 +265,143 @@ local function guardButton(btn)
 end
 
 ------------------------------------------------------------------------
--- HEADER
+-- HEADER  (titulo + pills + busca)
 ------------------------------------------------------------------------
+local HEADER_H = 84
 local header = new("Frame", {
-    Size = UDim2.new(1, 0, 0, 68),
+    Size = UDim2.new(1, 0, 0, HEADER_H),
     BackgroundTransparency = 1,
 }, main)
 
--- linha roxa com brilho no meio
-local accent = new("Frame", {
-    Size = UDim2.new(1, 0, 0, 1),
-    Position = UDim2.new(0, 0, 0, 68),
-    BackgroundColor3 = C.purple,
-    BorderSizePixel = 0,
-}, main)
-new("UIGradient", {
-    Color = ColorSequence.new(C.purple, C.purple2),
-    Transparency = NumberSequence.new({
-        NumberSequenceKeypoint.new(0, 1),
-        NumberSequenceKeypoint.new(0.5, 0.25),
-        NumberSequenceKeypoint.new(1, 1),
-    }),
-}, accent)
+local UIX = {}   -- referencias da interface (evita estourar o limite de locals)
 
--- logo circular
-local logo = new("Frame", {
-    Size = UDim2.new(0, 44, 0, 44),
-    Position = UDim2.new(0, 18, 0, 12),
-    BackgroundColor3 = Color3.fromRGB(16, 13, 22),
-    BorderSizePixel = 0,
-}, header)
-corner(logo, UDim.new(1, 0))
-new("UIStroke", { Color = C.purple, Thickness = 1, Transparency = 0.35 }, logo)
-new("TextLabel", {
-    Size = UDim2.new(1, 0, 0, 14),
-    Position = UDim2.new(0, 0, 0, 9),
-    BackgroundTransparency = 1,
-    Font = FONT_B,
-    Text = "FUSION",
-    TextSize = 6,
-    TextColor3 = C.text,
-}, logo)
-new("TextLabel", {
-    Size = UDim2.new(1, 0, 0, 14),
-    Position = UDim2.new(0, 0, 0, 21),
-    BackgroundTransparency = 1,
-    Font = FONT_B,
-    Text = "HUB",
-    TextSize = 9,
-    TextColor3 = C.text,
-}, logo)
+do
+    -- linha roxa com brilho no meio
+    local accent = new("Frame", {
+        Size = UDim2.new(1, 0, 0, 1),
+        Position = UDim2.new(0, 0, 0, HEADER_H),
+        BackgroundColor3 = C.purple,
+        BorderSizePixel = 0,
+    }, main)
+    new("UIGradient", {
+        Color = ColorSequence.new(C.purple, C.purple2),
+        Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 1),
+            NumberSequenceKeypoint.new(0.5, 0.25),
+            NumberSequenceKeypoint.new(1, 1),
+        }),
+    }, accent)
 
--- título branco no preto
-new("TextLabel", {
-    Position = UDim2.new(0, 74, 0, 11),
-    Size = UDim2.new(0, 160, 0, 18),
-    BackgroundTransparency = 1,
-    Font = FONT_B,
-    Text = "FUSION",
-    TextSize = 15,
-    TextColor3 = C.text,
-    TextXAlignment = Enum.TextXAlignment.Left,
-}, header)
-new("TextLabel", {
-    Position = UDim2.new(0, 74, 0, 29),
-    Size = UDim2.new(0, 160, 0, 18),
-    BackgroundTransparency = 1,
-    Font = FONT_B,
-    Text = "HUB",
-    TextSize = 15,
-    TextColor3 = C.text,
-    TextXAlignment = Enum.TextXAlignment.Left,
-}, header)
+    -- logo quadrado arredondado
+    local logo = new("Frame", {
+        Size = UDim2.new(0, 48, 0, 48),
+        Position = UDim2.new(0, 18, 0, 18),
+        BackgroundColor3 = Color3.fromRGB(30, 20, 52),
+        BorderSizePixel = 0,
+    }, header)
+    corner(logo, UDim.new(0, 14))
+    new("UIStroke", { Color = C.purple, Thickness = 1, Transparency = 0.35 }, logo)
+    new("UIGradient", {
+        Rotation = 45,
+        Color = ColorSequence.new(Color3.fromRGB(78, 42, 142), Color3.fromRGB(20, 13, 36)),
+    }, logo)
+    local logoImg = new("ImageLabel", {
+        Size = UDim2.new(1, -8, 1, -8),
+        Position = UDim2.new(0.5, 0, 0.5, 0),
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        BackgroundTransparency = 1,
+        ImageTransparency = 1,
+        ScaleType = Enum.ScaleType.Fit,
+    }, logo)
+    local logoFb = new("TextLabel", {
+        Size = UDim2.new(1, 0, 1, 0),
+        BackgroundTransparency = 1,
+        Font = FONT_B,
+        Text = "F",
+        TextSize = 22,
+        TextColor3 = C.text,
+    }, logo)
+    logoSlots[#logoSlots + 1] = { img = logoImg, fb = logoFb }
 
--- pill do discord
-local pill = new("Frame", {
-    Size = UDim2.new(0, 240, 0, 30),
-    Position = UDim2.new(0.5, 0, 0, 19),
-    AnchorPoint = Vector2.new(0.5, 0),
-    BackgroundColor3 = C.discord,
-    BorderSizePixel = 0,
-}, header)
-corner(pill, UDim.new(1, 0))
-new("UIStroke", { Color = C.purple, Thickness = 1, Transparency = 0.55 }, pill)
-new("TextLabel", {
-    Size = UDim2.new(1, 0, 1, 0),
-    BackgroundTransparency = 1,
-    Font = FONT_M,
-    Text = "discord.gg/R4A3E3qes",
-    TextSize = 12,
-    TextColor3 = C.muted,
-}, pill)
+    -- titulo + subtitulo
+    new("TextLabel", {
+        Position = UDim2.new(0, 80, 0, 12),
+        Size = UDim2.new(0, 220, 0, 20),
+        BackgroundTransparency = 1,
+        Font = FONT_B,
+        Text = "Fusion Hub",
+        TextSize = 16,
+        TextColor3 = C.text,
+        TextXAlignment = Enum.TextXAlignment.Left,
+    }, header)
+    new("TextLabel", {
+        Position = UDim2.new(0, 80, 0, 31),
+        Size = UDim2.new(0, 240, 0, 14),
+        BackgroundTransparency = 1,
+        Font = FONT,
+        Text = "Volleyball Legends",
+        TextSize = 11,
+        TextColor3 = C.muted,
+        TextXAlignment = Enum.TextXAlignment.Left,
+    }, header)
+
+    -- pills (relogio + discord)
+    local function pillBox(x, w, text)
+        local p = new("Frame", {
+            Size = UDim2.new(0, w, 0, 24),
+            Position = UDim2.new(0, x, 0, 52),
+            BackgroundColor3 = C.discord,
+            BorderSizePixel = 0,
+        }, header)
+        corner(p, UDim.new(1, 0))
+        new("UIStroke", { Color = C.purple, Thickness = 1, Transparency = 0.45 }, p)
+        return new("TextLabel", {
+            Size = UDim2.new(1, -12, 1, 0),
+            Position = UDim2.new(0, 6, 0, 0),
+            BackgroundTransparency = 1,
+            Font = FONT_M,
+            Text = text,
+            TextSize = 11,
+            TextColor3 = C.text,
+        }, p)
+    end
+    local okTime, hhmm = pcall(function() return os.date("%H:%M") end)
+    UIX.clock = pillBox(80, 64, okTime and hhmm or "--:--")
+    pillBox(152, 176, "discord.gg/R4A3E3qes")
+
+    -- busca
+    local sbox = new("Frame", {
+        Size = UDim2.new(0, 220, 0, 34),
+        Position = UDim2.new(1, -320, 0, 25),
+        BackgroundColor3 = C.item,
+        BorderSizePixel = 0,
+    }, header)
+    corner(sbox, UDim.new(0, 10))
+    border(sbox, C.stroke)
+    new("TextLabel", {
+        Size = UDim2.new(0, 28, 1, 0),
+        Position = UDim2.new(0, 4, 0, 0),
+        BackgroundTransparency = 1,
+        Font = FONT_B,
+        Text = "?",
+        TextSize = 13,
+        TextColor3 = C.muted,
+    }, sbox)
+    UIX.search = new("TextBox", {
+        Size = UDim2.new(1, -40, 1, 0),
+        Position = UDim2.new(0, 32, 0, 0),
+        BackgroundTransparency = 1,
+        Font = FONT,
+        PlaceholderText = "Buscar em todas as abas...",
+        PlaceholderColor3 = C.muted,
+        Text = "",
+        TextSize = 12,
+        TextColor3 = C.text,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        ClearTextOnFocus = false,
+    }, sbox)
+    guardButton(UIX.search)
+end
 
 ------------------------------------------------------------------------
 -- BOTÕES DO TOPO  (ícones em asset)
@@ -353,7 +437,7 @@ end
 -- ✕  fecha
 local xBtn = new("TextButton", {
     Size = UDim2.new(0, 30, 0, 30),
-    Position = UDim2.new(1, -74, 0, 19),
+    Position = UDim2.new(1, -74, 0, 27),
     BackgroundColor3 = C.item,
     BorderSizePixel = 0,
     Text = "",
@@ -366,7 +450,7 @@ local xImg, xFb = headerIcon(xBtn, "x", "✕")
 -- □  maximiza (quadrado vazado)
 local sqBtn = new("TextButton", {
     Size = UDim2.new(0, 30, 0, 30),
-    Position = UDim2.new(1, -38, 0, 19),
+    Position = UDim2.new(1, -38, 0, 27),
     BackgroundColor3 = C.item,
     BorderSizePixel = 0,
     Text = "",
@@ -391,8 +475,8 @@ sqBtn.MouseLeave:Connect(function() setBtnHover(sqBtn, sqImg, sqFb, false) end)
 -- RAIL (abas)
 ------------------------------------------------------------------------
 local rail = new("Frame", {
-    Size = UDim2.new(0, 56, 1, -100),
-    Position = UDim2.new(0, 16, 0, 84),
+    Size = UDim2.new(0, 56, 1, -116),
+    Position = UDim2.new(0, 16, 0, 100),
     BackgroundColor3 = C.rail,
     BorderSizePixel = 0,
 }, main)
@@ -403,8 +487,8 @@ border(rail, C.stroke)
 -- CONTEÚDO + PAINEL DO AVATAR
 ------------------------------------------------------------------------
 local content = new("Frame", {
-    Size = UDim2.new(1, -302, 1, -100),
-    Position = UDim2.new(0, 86, 0, 84),
+    Size = UDim2.new(1, -302, 1, -116),
+    Position = UDim2.new(0, 86, 0, 100),
     BackgroundColor3 = C.body,
     BorderSizePixel = 0,
     ClipsDescendants = true,
@@ -413,9 +497,10 @@ corner(content, UDim.new(0, 14))
 border(content, C.stroke)
 
 local avatarPanel = new("Frame", {
-    Size = UDim2.new(0, 200, 1, -100),
-    Position = UDim2.new(1, -216, 0, 84),
+    Size = UDim2.new(0, 200, 1, -116),
+    Position = UDim2.new(1, -216, 0, 100),
     BackgroundColor3 = C.rail,
+    BackgroundTransparency = 0.45,
     BorderSizePixel = 0,
     ClipsDescendants = true,
 }, main)
@@ -611,40 +696,118 @@ bind(RunService.RenderStepped, function(dt)
 end)
 
 ------------------------------------------------------------------------
--- WIDGETS
+-- WIDGETS  (linha: icone + titulo + descricao + controle)
 ------------------------------------------------------------------------
-local function makeToggle(parent, y, label, default, onChange, rowH)
+local searchRows = {}
+local function registerRow(row, text)
+    searchRows[#searchRows + 1] = { row = row, label = string.lower(text or "") }
+end
+
+-- lista rolavel com layout automatico (o "y" dos widgets vira LayoutOrder)
+local function makeList(parent, top)
+    local s = new("ScrollingFrame", {
+        Size = UDim2.new(1, 0, 1, -top),
+        Position = UDim2.new(0, 0, 0, top),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        CanvasSize = UDim2.new(0, 0, 0, 0),
+        AutomaticCanvasSize = Enum.AutomaticSize.Y,
+        ScrollBarThickness = 3,
+        ScrollBarImageColor3 = C.purple,
+        ScrollingDirection = Enum.ScrollingDirection.Y,
+    }, parent)
+    new("UIListLayout", {
+        Padding = UDim.new(0, 8),
+        SortOrder = Enum.SortOrder.LayoutOrder,
+    }, s)
+    new("UIPadding", {
+        PaddingRight = UDim.new(0, 6),
+        PaddingBottom = UDim.new(0, 12),
+    }, s)
+    return s
+end
+
+local function rowBase(parent, order, h, label, desc, tag, rightPad)
     local row = new("Frame", {
-        Size = UDim2.new(1, 0, 0, rowH or 48),
-        Position = UDim2.new(0, 0, 0, y),
+        Size = UDim2.new(1, 0, 0, h),
+        Position = UDim2.new(0, 0, 0, order or 0),
+        LayoutOrder = order or 0,
         BackgroundColor3 = C.item,
         BorderSizePixel = 0,
     }, parent)
-    corner(row, UDim.new(0, 10))
+    corner(row, UDim.new(0, 12))
     border(row, C.stroke)
 
+    local box = new("Frame", {
+        Size = UDim2.new(0, 36, 0, 36),
+        Position = UDim2.new(0, 12, 0, 10),
+        BackgroundColor3 = Color3.fromRGB(40, 28, 64),
+        BorderSizePixel = 0,
+    }, row)
+    corner(box, UDim.new(0, 10))
     new("TextLabel", {
-        Size = UDim2.new(1, -80, 1, 0),
-        Position = UDim2.new(0, 14, 0, 0),
+        Size = UDim2.new(1, 0, 1, 0),
         BackgroundTransparency = 1,
-        Font = FONT_M,
+        Font = FONT_B,
+        Text = tag or "",
+        TextSize = 10,
+        TextColor3 = C.purple2,
+    }, box)
+
+    new("TextLabel", {
+        Size = UDim2.new(1, -(rightPad or 150), 0, 18),
+        Position = UDim2.new(0, 58, 0, 10),
+        BackgroundTransparency = 1,
+        Font = FONT_B,
         Text = label,
         TextSize = 12,
         TextColor3 = C.text,
         TextXAlignment = Enum.TextXAlignment.Left,
+        TextTruncate = Enum.TextTruncate.AtEnd,
+    }, row)
+    new("TextLabel", {
+        Size = UDim2.new(1, -(rightPad or 150), 0, 16),
+        Position = UDim2.new(0, 58, 0, 29),
+        BackgroundTransparency = 1,
+        Font = FONT,
+        Text = desc or "",
+        TextSize = 10,
+        TextColor3 = C.muted,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextTruncate = Enum.TextTruncate.AtEnd,
     }, row)
 
+    registerRow(row, label .. " " .. (desc or ""))
+    return row
+end
+
+local function sectionLabel(parent, order, text)
+    return new("TextLabel", {
+        Size = UDim2.new(1, 0, 0, 18),
+        LayoutOrder = order,
+        BackgroundTransparency = 1,
+        Font = FONT_B,
+        Text = string.upper(text),
+        TextSize = 10,
+        TextColor3 = C.muted,
+        TextXAlignment = Enum.TextXAlignment.Left,
+    }, parent)
+end
+
+local function makeToggle(parent, y, label, default, onChange, rowH, desc, tag)
+    local row = rowBase(parent, y, rowH or 56, label, desc, tag, 150)
+
     local track = new("Frame", {
-        Size = UDim2.new(0, 38, 0, 20),
-        Position = UDim2.new(1, -52, 0.5, 0),
+        Size = UDim2.new(0, 42, 0, 22),
+        Position = UDim2.new(1, -58, 0.5, 0),
         AnchorPoint = Vector2.new(0, 0.5),
-        BackgroundColor3 = Color3.fromRGB(34, 28, 46),
+        BackgroundColor3 = Color3.fromRGB(40, 31, 58),
         BorderSizePixel = 0,
     }, row)
     corner(track, UDim.new(1, 0))
 
     local knob = new("Frame", {
-        Size = UDim2.new(0, 14, 0, 14),
+        Size = UDim2.new(0, 16, 0, 16),
         Position = UDim2.new(0, 3, 0.5, 0),
         AnchorPoint = Vector2.new(0, 0.5),
         BackgroundColor3 = C.muted,
@@ -654,9 +817,9 @@ local function makeToggle(parent, y, label, default, onChange, rowH)
 
     local state = default and true or false
     local function apply()
-        track.BackgroundColor3 = state and C.purple or Color3.fromRGB(34, 28, 46)
+        track.BackgroundColor3 = state and C.purple or Color3.fromRGB(40, 31, 58)
         knob.BackgroundColor3 = state and Color3.fromRGB(255, 255, 255) or C.muted
-        knob.Position = state and UDim2.new(1, -17, 0.5, 0) or UDim2.new(0, 3, 0.5, 0)
+        knob.Position = state and UDim2.new(1, -19, 0.5, 0) or UDim2.new(0, 3, 0.5, 0)
         if onChange then onChange(state) end
     end
     apply()
@@ -681,32 +844,14 @@ local function makeToggle(parent, y, label, default, onChange, rowH)
     return row
 end
 
-local function makeSlider(parent, y, label, minVal, maxVal, default, onChange, step)
-    local row = new("Frame", {
-        Size = UDim2.new(1, 0, 0, 58),
-        Position = UDim2.new(0, 0, 0, y),
-        BackgroundColor3 = C.item,
-        BorderSizePixel = 0,
-    }, parent)
-    corner(row, UDim.new(0, 10))
-    border(row, C.stroke)
-
-    new("TextLabel", {
-        Size = UDim2.new(1, -100, 0, 24),
-        Position = UDim2.new(0, 14, 0, 8),
-        BackgroundTransparency = 1,
-        Font = FONT_M,
-        Text = label,
-        TextSize = 12,
-        TextColor3 = C.text,
-        TextXAlignment = Enum.TextXAlignment.Left,
-    }, row)
+local function makeSlider(parent, y, label, minVal, maxVal, default, onChange, step, desc, tag, unit)
+    local row = rowBase(parent, y, 80, label, desc, tag, 150)
 
     local valueLbl = new("TextLabel", {
-        Size = UDim2.new(0, 80, 0, 24),
-        Position = UDim2.new(1, -94, 0, 8),
+        Size = UDim2.new(0, 110, 0, 18),
+        Position = UDim2.new(1, -124, 0, 10),
         BackgroundTransparency = 1,
-        Font = FONT_M,
+        Font = FONT_B,
         Text = "",
         TextSize = 12,
         TextColor3 = C.purple2,
@@ -716,7 +861,7 @@ local function makeSlider(parent, y, label, minVal, maxVal, default, onChange, s
     -- area de toque maior que a barrinha (melhor no celular)
     local hitArea = new("TextButton", {
         Size = UDim2.new(1, -28, 0, 24),
-        Position = UDim2.new(0, 14, 0, 32),
+        Position = UDim2.new(0, 14, 0, 50),
         BackgroundTransparency = 1,
         Text = "",
         AutoButtonColor = false,
@@ -726,7 +871,7 @@ local function makeSlider(parent, y, label, minVal, maxVal, default, onChange, s
         Size = UDim2.new(1, 0, 0, 6),
         Position = UDim2.new(0, 0, 0.5, 0),
         AnchorPoint = Vector2.new(0, 0.5),
-        BackgroundColor3 = Color3.fromRGB(34, 28, 46),
+        BackgroundColor3 = Color3.fromRGB(40, 31, 58),
         BorderSizePixel = 0,
     }, hitArea)
     corner(bar, UDim.new(1, 0))
@@ -760,11 +905,13 @@ local function makeSlider(parent, y, label, minVal, maxVal, default, onChange, s
         local a = (value - minVal) / (maxVal - minVal)
         fill.Size = UDim2.new(a, 0, 1, 0)
         knob.Position = UDim2.new(a, 0, 0.5, 0)
+        local txt
         if math.abs(value - math.floor(value)) < 0.001 then
-            valueLbl.Text = string.format("%d", value)
+            txt = string.format("%d", value)
         else
-            valueLbl.Text = string.format("%.2f", value)
+            txt = string.format("%.2f", value)
         end
+        valueLbl.Text = unit and (txt .. " " .. unit) or txt
         if not silent and onChange then onChange(value) end
     end
     setValue(default, true)
@@ -960,948 +1107,45 @@ new("TextLabel", {
 card(pInicio, 142, 64, "Executor", "Arceus X · mobile", "OK")
 card(pInicio, 216, 64, "Tema", "preto & roxo", "UI")
 
--- COMBATE ------------------------------------------------------------
-local pCombate = makePage("combate")
-pageHeader(pCombate, "Combate", "esp · predictor · hitbox")
-
+-- ABAS VAZIAS -------------------------------------------------------
 local hubAlive = true
 
-------------------------------------------------------------------------
--- DETECCAO DA BOLA
-------------------------------------------------------------------------
-local BALL_WORDS = {
-    "ball", "volley", "voley", "volei", "bola", "pelota",
-    "sphere", "esfera", "vball",
-}
-local BAD_WORDS = {
-    "spawn", "particle", "effect", "trigger", "zone", "marker",
-    "goal", "decor", "fusion", "camera", "sound", "beam", "logo",
-}
-
-local function hasWord(name, words)
-    local n = string.lower(tostring(name or ""))
-    for _, word in ipairs(words) do
-        if string.find(n, word, 1, true) then return true end
-    end
-    return false
-end
-
-local function inCharacter(part)
-    local ok, res = pcall(function()
-        local m = part:FindFirstAncestorOfClass("Model")
-        while m do
-            if Players:GetPlayerFromCharacter(m) then return true end
-            -- qualquer rig com Humanoid (jogador, NPC, personagem custom)
-            if m:FindFirstChildOfClass("Humanoid") then return true end
-            local p = m.Parent
-            m = p and p:FindFirstAncestorOfClass("Model") or nil
-        end
-        return false
-    end)
-    -- cuidado: "ok and res or true" transformava false em true
-    if not ok then return true end
-    return res == true
-end
-
-local function meshHasBall(part)
-    local ok, res = pcall(function()
-        if part:IsA("MeshPart") then
-            return string.find(string.lower(part.MeshId), "ball", 1, true) ~= nil
-        end
-        local sm = part:FindFirstChildOfClass("SpecialMesh")
-        if sm and sm.MeshId ~= "" then
-            return string.find(string.lower(sm.MeshId), "ball", 1, true) ~= nil
-        end
-        return false
-    end)
-    return ok and res or false
-end
-
-local function parentHasBall(part)
-    local ok, res = pcall(function()
-        local a = part.Parent
-        local depth = 0
-        while a and a ~= Workspace and depth < 4 do
-            -- nao usa o nome do personagem (jogador pode se chamar "Ball...")
-            if Players:GetPlayerFromCharacter(a) or a:FindFirstChildOfClass("Humanoid") then
-                return false
-            end
-            if hasWord(a.Name, BAD_WORDS) then return false end
-            if hasWord(a.Name, BALL_WORDS) then return true end
-            a = a.Parent
-            depth = depth + 1
-        end
-        return false
-    end)
-    return ok and res or false
-end
-
--- nome/mesh/pasta indicam bola (sem olhar formato)
-local function hasBallName(part)
-    return hasWord(part.Name, BALL_WORDS)
-        or meshHasBall(part)
-        or parentHasBall(part)
-end
-
-local function isSphere(part)
-    if part.ClassName ~= "Part" then return false end
-    local ok, res = pcall(function()
-        return part.Shape == Enum.PartType.Ball
-    end)
-    return ok and res or false
-end
-
-local function isSmall(part)
-    local s = part.Size
-    return s.X <= 12 and s.Y <= 12 and s.Z <= 12
-end
-
-local function isBallCandidate(part)
-    if not part or not part:IsA("BasePart") then return false end
-    if not isSmall(part) then return false end
-    if hasWord(part.Name, BAD_WORDS) then return false end
-
-    local named = hasBallName(part)
-
-    if inCharacter(part) then
-        -- bola na mao de um jogador: so vale se o nome/mesh diz bola
-        return named
-    end
-
-    -- no mapa: nome, mesh, pasta pai ou formato esferico
-    return named or isSphere(part)
-end
-
-local function ballScore(part)
-    local score = 0
-    local n = string.lower(part.Name)
-    if n == "ball" or n == "volleyball" or n == "bola" then score = score + 8 end
-    if not part.Anchored then
-        score = score + 6
-    else
-        score = score - 3
-    end
-    if part.AssemblyLinearVelocity.Magnitude > 0.5 then score = score + 4 end
-    if part:IsA("MeshPart") then score = score + 1 end
-    if isSphere(part) then score = score + 3 end
-    if not part.CanCollide then score = score - 2 end
-    return score
-end
-
-local function findBall()
-    local best, bestScore = nil, -999
-    local fast, fastSpeed = nil, 6          -- fallback: parte solta mais rapida
-    local parts = Workspace:GetDescendants()
-
-    for _, d in ipairs(parts) do
-        if d:IsA("BasePart") then
-            if isSmall(d) and not hasWord(d.Name, BAD_WORDS) then
-                -- candidata por nome / mesh / formato / pasta pai
-                if isBallCandidate(d) then
-                    local score = ballScore(d)
-                    if score > bestScore then
-                        best, bestScore = d, score
-                    end
-                end
-
-                -- candidata por movimento (bola com nome desconhecido)
-                if not d.Anchored and d.CanCollide and d.Transparency < 0.95 then
-                    local sp = d.AssemblyLinearVelocity.Magnitude
-                    if sp > fastSpeed
-                        and (not inCharacter(d) or hasBallName(d)) then
-                        fast, fastSpeed = d, sp
-                    end
-                end
-            end
-        end
-    end
-
-    return best or fast
-end
-
-local ballRef = nil
-local ballManual = false
-
--- a bola em cache continua valida mesmo depois da hitbox aumentar ela
-local function validBall(p)
-    if not (p and p.Parent and p:IsA("BasePart")) then return false end
-    if ballManual and p == ballRef then return true end
-    if inCharacter(p) and not hasBallName(p) then return false end
-    return true
-end
-
-local lastScanMs = 0
-local scanGap = 900
-
-local function getBall()
-    if validBall(ballRef) then return ballRef end
-
-    -- bola em cache sumiu (fim de ponto / respawn): procura imediatamente
-    if ballRef ~= nil then
-        ballRef = nil
-        lastScanMs = 0
-        scanGap = 900
-    end
-
-    if ballManual then
-        ballManual = false
-    end
-
-    -- nao varre o mapa todo a cada frame
-    local now = nowMs()
-    if now - lastScanMs < scanGap then
-        return nil
-    end
-    lastScanMs = now
-
-    local found = findBall()
-    if found then
-        scanGap = 900
-        if found ~= ballRef then
-            pcall(function()
-                print("[FUSION] bola detectada: " .. found:GetFullName())
-            end)
-        end
-    else
-        -- se nao achou, espera mais antes de varrer de novo (evita lag)
-        scanGap = math.min(scanGap * 1.5, 4000)
-    end
-    ballRef = found
-    return ballRef
-end
-
-local function requestScan()
-    lastScanMs = 0
-    scanGap = 900
-end
-
--- forca nova varredura quando o personagem respawna (inicio de partida)
-bind(LP.CharacterAdded, requestScan)
-
--- e quando algo com nome de bola aparece no mapa
-bind(Workspace.DescendantAdded, function(inst)
-    if (inst:IsA("BasePart") or inst:IsA("Model")) and hasWord(inst.Name, BALL_WORDS) then
-        requestScan()
-    end
-end)
-
-------------------------------------------------------------------------
--- HITBOX (tamanho + cor + opacidade)
-------------------------------------------------------------------------
-local hitbox = {
-    on = false,
-    size = 12,
-    opacity = 0.6,
-    color = Color3.fromRGB(168, 85, 247),
-    saved = {},
-}
-
-local function restoreOne(part, rec)
-    if not (part and part.Parent and rec) then return end
-    pcall(function()
-        part.Size = rec.size
-        part.Color = rec.color
-        part.Transparency = rec.transparency
-    end)
-end
-
-local function applyHitbox()
-    local ball = getBall()
-    if not ball then return end
-    if inCharacter(ball) and not hasBallName(ball) then return end
-
-    -- se a bola mudou (respawn / marcacao manual), devolve a antiga ao normal
-    for old, rec in pairs(hitbox.saved) do
-        if old ~= ball then
-            restoreOne(old, rec)
-            hitbox.saved[old] = nil
-        elseif not (old and old.Parent) then
-            hitbox.saved[old] = nil
-        end
-    end
-
-    local rec = hitbox.saved[ball]
-    if not rec then
-        rec = {
-            size = ball.Size,
-            color = ball.Color,
-            transparency = ball.Transparency,
-        }
-        hitbox.saved[ball] = rec
-    end
-
-    local base = rec.size
-    local v = math.max(hitbox.size, base.X, base.Y, base.Z)
-    pcall(function()
-        ball.Size = Vector3.new(v, v, v)
-        ball.Color = hitbox.color
-        ball.Transparency = math.clamp(1 - hitbox.opacity, 0, 1)
-    end)
-end
-
-local function restoreHitbox()
-    for part, rec in pairs(hitbox.saved) do
-        restoreOne(part, rec)
-    end
-    hitbox.saved = {}
-end
-
-------------------------------------------------------------------------
--- TAG EM CIMA DA BOLA (confirma que achou)
-------------------------------------------------------------------------
-local ballTag = { part = nil }
-
-local function ensureBallTag()
-    if ballTag.part and ballTag.part.Parent then return ballTag.part end
-
-    local holder = new("Part", {
-        Name = "FusionTagHolder",
-        Anchored = true,
-        CanCollide = false,
-        CanQuery = false,
-        CanTouch = false,
-        CastShadow = false,
-        Transparency = 1,
-        Size = Vector3.new(0.2, 0.2, 0.2),
-        Parent = Workspace,
-    })
-
-    local billboard = new("BillboardGui", {
-        Name = "FusionTagGui",
-        Size = UDim2.new(0, 170, 0, 26),
-        AlwaysOnTop = true,
-        LightInfluence = 0,
-        MaxDistance = 500,
-        Adornee = holder,
-        Parent = holder,
-    })
-
+local function emptyPage(key, title, sub)
+    local p = makePage(key)
+    pageHeader(p, title, sub)
+    local box = new("Frame", {
+        Size = UDim2.new(1, 0, 0, 110),
+        Position = UDim2.new(0, 0, 0, 56),
+        BackgroundColor3 = C.item,
+        BorderSizePixel = 0,
+    }, p)
+    corner(box, UDim.new(0, 12))
+    border(box, C.stroke)
     new("TextLabel", {
-        Size = UDim2.new(1, 0, 1, 0),
+        Size = UDim2.new(1, 0, 0, 22),
+        Position = UDim2.new(0, 0, 0, 34),
         BackgroundTransparency = 1,
         Font = FONT_B,
-        Text = "BOLA",
-        TextSize = 13,
-        TextColor3 = Color3.fromRGB(205, 170, 255),
-        TextStrokeTransparency = 0.35,
-        TextStrokeColor3 = Color3.fromRGB(18, 10, 28),
-    }, billboard)
-
-    ballTag.part = holder
-    return holder
+        Text = "Em breve",
+        TextSize = 15,
+        TextColor3 = C.text,
+    }, box)
+    new("TextLabel", {
+        Size = UDim2.new(1, 0, 0, 16),
+        Position = UDim2.new(0, 0, 0, 58),
+        BackgroundTransparency = 1,
+        Font = FONT,
+        Text = "Nada aqui por enquanto.",
+        TextSize = 11,
+        TextColor3 = C.muted,
+    }, box)
+    return p
 end
 
-local function hideBallTag()
-    if ballTag.part then
-        pcall(function() ballTag.part:Destroy() end)
-        ballTag.part = nil
-    end
-end
-
-local function updateBallTag(ball)
-    if not ball then
-        hideBallTag()
-        return
-    end
-    local holder = ensureBallTag()
-    holder.CFrame = CFrame.new(ball.Position + Vector3.new(0, 2.2, 0))
-end
-
-------------------------------------------------------------------------
--- ESP: LINHA DA CABEÇA ATÉ A BOLA
-------------------------------------------------------------------------
-local esp = { on = false, lines = {} }
-
-local drawingOk = pcall(function()
-    local l = Drawing.new("Line")
-    l:Remove()
-end)
-
-local function getLine(plr)
-    local l = esp.lines[plr]
-    if l then return l end
-    if not drawingOk then return nil end
-    local okNew, made = pcall(function() return Drawing.new("Line") end)
-    if not okNew or not made then
-        drawingOk = false
-        return nil
-    end
-    l = made
-    l.Thickness = 3
-    l.Color = Color3.fromRGB(168, 85, 247)
-    l.Transparency = 0.35
-    l.Visible = false
-    esp.lines[plr] = l
-    return l
-end
-
-local function clearEsp()
-    for _, l in pairs(esp.lines) do
-        pcall(function() l:Remove() end)
-    end
-    esp.lines = {}
-end
-
-local function updateEsp()
-    local camera = Workspace.CurrentCamera
-    if not camera then return end
-    local ball = getBall()
-    local ballPos = ball and ball.Position or nil
-
-    for _, plr in ipairs(Players:GetPlayers()) do
-        local line = getLine(plr)
-        if line then
-            local head = nil
-            if plr ~= LP and plr.Character then
-                head = plr.Character:FindFirstChild("Head")
-                    or plr.Character:FindFirstChild("HumanoidRootPart")
-            end
-            if head and not head:IsA("BasePart") then
-                head = nil
-            end
-            if head and ballPos then
-                local hsp, hOn = camera:WorldToViewportPoint(head.Position)
-                local bsp, bOn = camera:WorldToViewportPoint(ballPos)
-                if hsp.Z > 0 and bsp.Z > 0 then
-                    line.From = Vector2.new(hsp.X, hsp.Y)
-                    line.To = Vector2.new(bsp.X, bsp.Y)
-                    line.Visible = (hOn or bOn)
-                else
-                    line.Visible = false
-                end
-            else
-                line.Visible = false
-            end
-        end
-    end
-end
-
-bind(Players.PlayerRemoving, function(plr)
-    local l = esp.lines[plr]
-    if l then
-        pcall(function() l:Remove() end)
-        esp.lines[plr] = nil
-    end
-end)
-
-------------------------------------------------------------------------
--- BALL PREDICTOR
-------------------------------------------------------------------------
-local predict = { on = false, pad = nil, anchor = nil }
-local rayParams = RaycastParams.new()
-rayParams.FilterType = Enum.RaycastFilterType.Exclude
-rayParams.IgnoreWater = true
-
-local function hidePredict()
-    if predict.pad then
-        pcall(function() predict.pad:Destroy() end)
-        predict.pad = nil
-    end
-    if predict.anchor then
-        pcall(function() predict.anchor:Destroy() end)
-        predict.anchor = nil
-    end
-end
-
-local function ensureMarker()
-    if not (predict.pad and predict.pad.Parent) then
-        predict.pad = new("Part", {
-            Name = "FusionPredictCircle",
-            Anchored = true,
-            CanCollide = false,
-            CanQuery = false,
-            CanTouch = false,
-            CastShadow = false,
-            Material = Enum.Material.Neon,
-            Color = Color3.fromRGB(168, 85, 247),
-            Transparency = 0.35,
-            Shape = Enum.PartType.Cylinder,
-            Size = Vector3.new(0.12, 6, 6),
-            TopSurface = Enum.SurfaceType.Smooth,
-            BottomSurface = Enum.SurfaceType.Smooth,
-            Parent = Workspace,
-        })
-    end
-
-    -- ancora invisivel (sem rotacao) so pro texto nao sair do lugar
-    if not (predict.anchor and predict.anchor.Parent) then
-        local anchor = new("Part", {
-            Name = "FusionPredictAnchor",
-            Anchored = true,
-            CanCollide = false,
-            CanQuery = false,
-            CanTouch = false,
-            CastShadow = false,
-            Transparency = 1,
-            Size = Vector3.new(0.2, 0.2, 0.2),
-            Parent = Workspace,
-        })
-
-        local billboard = new("BillboardGui", {
-            Name = "FusionPredictLabel",
-            Size = UDim2.new(0, 240, 0, 36),
-            AlwaysOnTop = true,
-            MaxDistance = 800,
-            LightInfluence = 0,
-            Adornee = anchor,
-            Parent = anchor,
-        })
-
-        new("TextLabel", {
-            Size = UDim2.new(1, 0, 1, 0),
-            BackgroundTransparency = 1,
-            Font = FONT_B,
-            Text = "BALL PREDICTION",
-            TextSize = 16,
-            TextColor3 = Color3.fromRGB(205, 170, 255),
-            TextStrokeTransparency = 0.3,
-            TextStrokeColor3 = Color3.fromRGB(18, 10, 28),
-        }, billboard)
-
-        predict.anchor = anchor
-    end
-end
-
-local function groundRay(x, z, topY)
-    local hit = nil
-    pcall(function()
-        hit = Workspace:Raycast(
-            Vector3.new(x, topY, z),
-            Vector3.new(0, -(math.abs(topY) + 1000), 0),
-            rayParams
-        )
-    end)
-    return hit and hit.Position.Y or nil
-end
-
-local function updatePredict()
-    local ball = getBall()
-    if not ball then
-        hidePredict()
-        return
-    end
-
-    local pos = ball.Position
-    local vel = ball.AssemblyLinearVelocity
-    local g = Workspace.Gravity
-
-    -- ignora a bola e todos os personagens no raycast
-    local filter = { ball }
-    for _, plr in ipairs(Players:GetPlayers()) do
-        if plr.Character then
-            filter[#filter + 1] = plr.Character
-        end
-    end
-    pcall(function()
-        rayParams.FilterDescendantsInstances = filter
-    end)
-
-    local function solveT(gy)
-        local t = 0
-        if g > 0.01 then
-            local disc = vel.Y * vel.Y + 2 * g * (pos.Y - gy)
-            if disc < 0 then disc = 0 end
-            t = (vel.Y + math.sqrt(disc)) / g
-        elseif math.abs(vel.Y) > 0.01 then
-            t = (pos.Y - gy) / math.abs(vel.Y)
-        end
-        return math.clamp(t, 0, 8)
-    end
-
-    local topY = pos.Y + 2
-    local groundY = groundRay(pos.X, pos.Z, topY) or (pos.Y - 120)
-    local t = solveT(groundY)
-    local landX = pos.X + vel.X * t
-    local landZ = pos.Z + vel.Z * t
-
-    -- segunda passada: corrige a altura usando o ponto de queda
-    local gy2 = groundRay(landX, landZ, topY)
-    if gy2 then
-        groundY = gy2
-        t = solveT(groundY)
-        landX = pos.X + vel.X * t
-        landZ = pos.Z + vel.Z * t
-    end
-
-    local snapY = groundRay(landX, landZ, groundY + 12)
-    local finalY = snapY or groundY
-
-    ensureMarker()
-    if not predict.pad or not predict.anchor then return end
-
-    local spot = Vector3.new(landX, finalY + 0.1, landZ)
-    predict.pad.Color = hitbox.color
-    predict.pad.CFrame = CFrame.new(spot) * CFrame.Angles(0, 0, math.pi / 2)
-    predict.pad.Transparency = 0.32 + 0.12 * math.abs(math.sin(nowMs() / 300))
-    predict.anchor.CFrame = CFrame.new(spot + Vector3.new(0, 3.4, 0))
-end
-
-------------------------------------------------------------------------
--- CONTEUDO ROLAVEL
-------------------------------------------------------------------------
-local pScroll = new("ScrollingFrame", {
-    Size = UDim2.new(1, 0, 1, -44),
-    Position = UDim2.new(0, 0, 0, 44),
-    BackgroundTransparency = 1,
-    BorderSizePixel = 0,
-    CanvasSize = UDim2.new(0, 0, 0, 500),
-    ScrollBarThickness = 3,
-    ScrollBarImageColor3 = C.purple,
-    ScrollingDirection = Enum.ScrollingDirection.Y,
-}, pCombate)
-
-------------------------------------------------------------------------
--- STATUS
-------------------------------------------------------------------------
-local statusRow = new("Frame", {
-    Size = UDim2.new(1, 0, 0, 44),
-    Position = UDim2.new(0, 0, 0, 396),
-    BackgroundColor3 = C.item,
-    BorderSizePixel = 0,
-}, pScroll)
-corner(statusRow, UDim.new(0, 10))
-border(statusRow, C.stroke)
-
-local statusDot = new("Frame", {
-    Size = UDim2.new(0, 8, 0, 8),
-    Position = UDim2.new(0, 15, 0.5, 0),
-    AnchorPoint = Vector2.new(0, 0.5),
-    BackgroundColor3 = C.muted,
-    BorderSizePixel = 0,
-}, statusRow)
-corner(statusDot, UDim.new(1, 0))
-
-local statusLbl = new("TextLabel", {
-    Size = UDim2.new(1, -40, 1, 0),
-    Position = UDim2.new(0, 30, 0, 0),
-    BackgroundTransparency = 1,
-    Font = FONT_M,
-    Text = "tudo desativado",
-    TextSize = 11,
-    TextColor3 = C.muted,
-    TextXAlignment = Enum.TextXAlignment.Left,
-    TextTruncate = Enum.TextTruncate.AtEnd,
-}, statusRow)
-
-local function refreshStatus()
-    local bits = {}
-    if esp.on then
-        local n = 0
-        for _, l in pairs(esp.lines) do
-            local vis = false
-            pcall(function() vis = l.Visible end)
-            if vis then n = n + 1 end
-        end
-        bits[#bits + 1] = "esp: " .. n .. (n == 1 and " linha" or " linhas")
-    end
-    if predict.on then bits[#bits + 1] = "predictor" end
-    if hitbox.on then bits[#bits + 1] = "hitbox " .. math.floor(hitbox.size) end
-
-    if #bits == 0 then
-        statusDot.BackgroundColor3 = C.muted
-        statusLbl.TextColor3 = C.muted
-        statusLbl.Text = "tudo desativado"
-        return
-    end
-
-    local ball = getBall()
-    if ball then
-        bits[#bits + 1] = "bola: " .. ball.Name .. (ballManual and " (m)" or "")
-        statusDot.BackgroundColor3 = C.green
-        statusLbl.TextColor3 = C.green
-    else
-        bits[#bits + 1] = "bola nao encontrada"
-        statusDot.BackgroundColor3 = C.purple2
-        statusLbl.TextColor3 = C.purple2
-    end
-    statusLbl.Text = table.concat(bits, " · ")
-end
-
-------------------------------------------------------------------------
--- CONTROLES
-------------------------------------------------------------------------
-makeToggle(pScroll, 0, "ESP cabeça → bola (linha)", false, function(on)
-    esp.on = on
-    if on then
-        requestScan()
-    else
-        clearEsp()
-    end
-    refreshStatus()
-end, 44)
-
-makeToggle(pScroll, 52, "Ball predictor", false, function(on)
-    predict.on = on
-    if on then
-        requestScan()
-    else
-        hidePredict()
-    end
-    refreshStatus()
-end, 44)
-
-makeToggle(pScroll, 104, "Expandir hitbox da bola", false, function(on)
-    hitbox.on = on
-    if not on then
-        restoreHitbox()
-    else
-        requestScan()
-        applyHitbox()
-    end
-    refreshStatus()
-end, 44)
-
-makeSlider(pScroll, 156, "Tamanho da hitbox (studs)", 1, 60, 12, function(v)
-    hitbox.size = v
-    if hitbox.on then applyHitbox() end
-end, 1)
-
--- cor da hitbox
-new("TextLabel", {
-    Size = UDim2.new(1, 0, 0, 16),
-    Position = UDim2.new(0, 4, 0, 222),
-    BackgroundTransparency = 1,
-    Font = FONT_M,
-    Text = "Cor da hitbox",
-    TextSize = 11,
-    TextColor3 = C.muted,
-    TextXAlignment = Enum.TextXAlignment.Left,
-}, pScroll)
-
-local swatchRow = new("Frame", {
-    Size = UDim2.new(1, 0, 0, 30),
-    Position = UDim2.new(0, 2, 0, 240),
-    BackgroundTransparency = 1,
-}, pScroll)
-
-local PALETTE = {
-    Color3.fromRGB(168, 85, 247),
-    Color3.fromRGB(236, 72, 153),
-    Color3.fromRGB(34, 211, 238),
-    Color3.fromRGB(74, 222, 128),
-    Color3.fromRGB(250, 204, 21),
-    Color3.fromRGB(248, 113, 113),
-}
-local swatches = {}
-
-local function setPalette(col)
-    hitbox.color = col
-    for _, sw in ipairs(swatches) do
-        local on = (sw.color == col)
-        sw.stroke.Color = on and Color3.fromRGB(255, 255, 255) or C.stroke
-        sw.stroke.Thickness = on and 2 or 1
-    end
-    if hitbox.on then applyHitbox() end
-end
-
-for i, col in ipairs(PALETTE) do
-    local b = new("TextButton", {
-        Size = UDim2.new(0, 28, 0, 28),
-        Position = UDim2.new(0, (i - 1) * 36, 0, 0),
-        BackgroundColor3 = col,
-        BorderSizePixel = 0,
-        Text = "",
-        AutoButtonColor = false,
-    }, swatchRow)
-    corner(b, UDim.new(0, 8))
-    local st = new("UIStroke", { Color = C.stroke, Thickness = 1 }, b)
-    swatches[#swatches + 1] = { btn = b, color = col, stroke = st }
-    onClick(b, function() setPalette(col) end)
-end
-setPalette(hitbox.color)
-
-makeSlider(pScroll, 276, "Opacidade da hitbox", 0, 1, 0.6, function(v)
-    hitbox.opacity = v
-    if hitbox.on then applyHitbox() end
-end, 0.05)
-
-------------------------------------------------------------------------
--- MARCAR BOLA MANUALMENTE (fallback se a deteccao falhar)
-------------------------------------------------------------------------
-local markMode = false
-local markBtn = new("TextButton", {
-    Size = UDim2.new(1, 0, 0, 44),
-    Position = UDim2.new(0, 0, 0, 344),
-    BackgroundColor3 = C.item,
-    BorderSizePixel = 0,
-    Font = FONT_M,
-    Text = "Marcar bola manualmente",
-    TextSize = 12,
-    TextColor3 = C.text,
-    AutoButtonColor = false,
-}, pScroll)
-corner(markBtn, UDim.new(0, 10))
-border(markBtn, C.stroke)
-
--- botao pequeno que aparece enquanto voce escolhe a bola
-local markHint = new("TextButton", {
-    Size = UDim2.new(0, 230, 0, 46),
-    Position = UDim2.new(0.5, 0, 0, 92),
-    AnchorPoint = Vector2.new(0.5, 0),
-    BackgroundColor3 = C.bg,
-    BorderSizePixel = 0,
-    Font = FONT_M,
-    TextSize = 12,
-    TextColor3 = C.text,
-    Text = "toque na bola  ·  cancelar",
-    AutoButtonColor = false,
-    Visible = false,
-}, screen)
-corner(markHint, UDim.new(1, 0))
-border(markHint, C.purple, 1, 0.2)
-
-local function setMarkMode(on)
-    markMode = on
-    markBtn.Text = on and "toque na bola..." or "Marcar bola manualmente"
-    markBtn.TextColor3 = on and C.purple2 or C.text
-
-    -- esconde a janela pra voce conseguir tocar na bola (celular)
-    markHint.Visible = on
-    if on then
-        main.Visible = false
-        float.Visible = false
-    else
-        main.Visible = true
-        float.Visible = false
-    end
-end
-
-onClick(markBtn, function()
-    setMarkMode(not markMode)
-end)
-
-onClick(markHint, function()
-    setMarkMode(false)
-end)
-
-bind(UserInputService.InputBegan, function(input, processed)
-    if not markMode then return end
-    if processed then return end
-    if input.UserInputType ~= Enum.UserInputType.Touch
-    and input.UserInputType ~= Enum.UserInputType.MouseButton1 then
-        return
-    end
-
-    local camera = Workspace.CurrentCamera
-    if not camera then return end
-
-    local pos = input.Position
-
-    -- nao marca nada quando o toque cai em cima da janela / do aviso
-    local box = (markHint and markHint.Visible) and markHint or main
-    if box and box.Visible then
-        local ap, as = box.AbsolutePosition, box.AbsoluteSize
-        if pos.X >= ap.X and pos.X <= ap.X + as.X
-        and pos.Y >= ap.Y and pos.Y <= ap.Y + as.Y then
-            return
-        end
-    end
-
-    local ray = camera:ScreenPointToRay(pos.X, pos.Y)
-    local rp = RaycastParams.new()
-    rp.FilterType = Enum.RaycastFilterType.Exclude
-    local filter = {}
-    if LP.Character then filter[#filter + 1] = LP.Character end
-    rp.FilterDescendantsInstances = filter
-
-    local hit = Workspace:Raycast(ray.Origin, ray.Direction * 600, rp)
-    if hit and hit.Instance and hit.Instance:IsA("BasePart")
-        and (not inCharacter(hit.Instance) or hasBallName(hit.Instance)) then
-        ballRef = hit.Instance
-        ballManual = true
-        setMarkMode(false)
-        local shownName = tostring(hit.Instance.Name or "?")
-        if #shownName > 16 then shownName = shownName:sub(1, 16) .. "..." end
-        markBtn.Text = "marcada: " .. shownName
-        task.delay(1.8, function()
-            if not markMode and markBtn and markBtn.Parent then
-                markBtn.Text = "Marcar bola manualmente"
-            end
-        end)
-        pcall(function()
-            print("[FUSION] bola marcada: " .. hit.Instance:GetFullName())
-        end)
-        if esp.on then updateEsp() end
-        if predict.on then updatePredict() end
-        if hitbox.on then applyHitbox() end
-        refreshStatus()
-    end
-end)
-
-new("TextLabel", {
-    Size = UDim2.new(1, 0, 0, 28),
-    Position = UDim2.new(0, 4, 0, 456),
-    BackgroundTransparency = 1,
-    Font = FONT,
-    Text = "se nao achar a bola, usa 'marcar bola' e toca nela",
-    TextSize = 10,
-    TextColor3 = C.muted,
-    TextXAlignment = Enum.TextXAlignment.Left,
-}, pScroll)
-
-------------------------------------------------------------------------
--- LOOPS
-------------------------------------------------------------------------
-local frameCount = 0
-bind(RunService.RenderStepped, function()
-    frameCount = frameCount + 1
-
-    if esp.on then updateEsp() end
-    if predict.on then updatePredict() end
-
-    if hitbox.on and frameCount % 3 == 0 then
-        applyHitbox()
-    end
-
-    if (hitbox.on or predict.on) and frameCount % 4 == 0 then
-        local tagBall = getBall()
-        if tagBall then
-            updateBallTag(tagBall)
-        else
-            hideBallTag()
-        end
-    elseif not (hitbox.on or predict.on) then
-        hideBallTag()
-    end
-end)
-
-task.spawn(function()
-    while hubAlive do
-        if esp.on or predict.on or hitbox.on then
-            refreshStatus()
-        end
-        task.wait(0.6)
-    end
-end)
-
--- CONFIG -------------------------------------------------------------
-local pConfig = makePage("config")
-pageHeader(pConfig, "Configurações", "ajustes da interface")
-
-makeSlider(pConfig, 46, "Escala da interface", 0.6, 1.4, 1, function(v)
-    userScale = v
-    fitScale()
-end, 0.05)
-makeSlider(pConfig, 112, "Velocidade do giro", 0, 4, 1.4, function(v)
-    spinSpeed = v
-end, 0.1)
-makeToggle(pConfig, 178, "Girar avatar", true, function(on)
-    spinning = on
-end)
-
--- JOGO ---------------------------------------------------------------
-local pJogo = makePage("jogo")
-pageHeader(pJogo, "Jogo", "volleyball legends")
-card(pJogo, 46, 64, "Modo", "partidas rápidas · treino", "LIVE")
-card(pJogo, 120, 64, "Servidor", "conectado ao servidor atual", "PING")
-card(pJogo, 194, 64, "Conta", LP.Name or "jogador", "YOU")
-
--- LOJA ---------------------------------------------------------------
-local pLoja = makePage("loja")
-pageHeader(pLoja, "Loja", "conteúdo do fusion hub")
-card(pLoja, 46, 64, "Robux", "pacotes disponíveis no jogo", "SHOP")
-card(pLoja, 120, 64, "Gamepasses", "itens exclusivos", "STORE")
-card(pLoja, 194, 64, "Discord", "discord.gg/R4A3E3qes", "JOIN")
+emptyPage("combate", "Combate", "em breve")
+emptyPage("config", "Configurações", "em breve")
+emptyPage("jogo", "Jogo", "em breve")
+emptyPage("loja", "Loja", "em breve")
 
 ------------------------------------------------------------------------
 -- ABAS
@@ -1922,7 +1166,8 @@ local function selectTab(key)
     if pages[key] then pages[key].Visible = true end
     for _, tb in ipairs(tabButtons) do
         local on = (tb.key == key)
-        tb.btn.BackgroundColor3 = on and C.item or C.rail
+        tb.btn.BackgroundColor3 = on and Color3.fromRGB(38, 26, 64) or C.rail
+        if tb.stroke then tb.stroke.Transparency = on and 0.1 or 1 end
         local col = on and C.text or C.muted
         tb.slot.img.ImageColor3 = col
         tb.slot.txt.TextColor3 = col
@@ -1962,7 +1207,10 @@ for i, t in ipairs(TABS) do
         Text = "",
         AutoButtonColor = false,
     }, rail)
-    corner(btn, UDim.new(0, 10))
+    corner(btn, UDim.new(0, 12))
+    local tabStroke = new("UIStroke", {
+        Color = C.purple, Thickness = 1.5, Transparency = 1,
+    }, btn)
 
     local bar = new("Frame", {
         Size = UDim2.new(0, 2, 0, 16),
@@ -1974,11 +1222,54 @@ for i, t in ipairs(TABS) do
     }, btn)
 
     local slot = makeIcon(btn, t.icon, t.glyph, C.muted)
-    tabButtons[#tabButtons + 1] = { btn = btn, slot = slot, bar = bar, key = t.key }
+    tabButtons[#tabButtons + 1] = { btn = btn, slot = slot, bar = bar, key = t.key, stroke = tabStroke }
 
     onClick(btn, function() selectTab(t.key) end)
 end
 selectTab("inicio")
+
+-- busca: filtra as linhas e pula pra aba que tiver resultado
+local function pageOf(obj)
+    local p = obj.Parent
+    while p do
+        for k, v in pairs(pages) do
+            if v == p then return k end
+        end
+        p = p.Parent
+    end
+    return nil
+end
+
+local function applySearch()
+    local q = string.lower(UIX.search.Text or "")
+    local firstKey, currentHit = nil, false
+    for _, r in ipairs(searchRows) do
+        if r.row and r.row.Parent then
+            local hit = (q == "") or (string.find(r.label, q, 1, true) ~= nil)
+            r.row.Visible = hit
+            if hit and q ~= "" then
+                local k = pageOf(r.row)
+                if k then
+                    if not firstKey then firstKey = k end
+                    if pages[k].Visible then currentHit = true end
+                end
+            end
+        end
+    end
+    if q ~= "" and firstKey and not currentHit then
+        selectTab(firstKey)
+    end
+end
+bind(UIX.search:GetPropertyChangedSignal("Text"), applySearch)
+
+-- relogio do cabecalho
+task.spawn(function()
+    while hubAlive do
+        local ok, t = pcall(function() return os.date("%H:%M") end)
+        if ok and UIX.clock and UIX.clock.Parent then UIX.clock.Text = t end
+        task.wait(15)
+    end
+end)
 
 -- tenta carregar os ícones Lucide (mesmo estilo da referência)
 task.spawn(function()
@@ -2073,7 +1364,6 @@ guardButton(sqBtn)
 
 -- ✕ fecha a janela e deixa o botão flutuante
 local function closeToFloat()
-    setMarkMode(false)
     uiPressed = false
     main.Visible = false
     float.Visible = true
@@ -2117,8 +1407,7 @@ end)
 local function reopen()
     if floatMoved then return end
     uiPressed = false
-    main.Visible = true
-    float.Visible = false
+    main.Visible = not main.Visible
 end
 onClick(float, reopen)
 
@@ -2127,10 +1416,6 @@ onClick(float, reopen)
 ------------------------------------------------------------------------
 local function Unload()
     hubAlive = false
-    restoreHitbox()
-    clearEsp()
-    hidePredict()
-    hideBallTag()
     for _, c in ipairs(conns) do
         pcall(function() c:Disconnect() end)
     end
@@ -2146,7 +1431,26 @@ end
 
 GENV.FusionHub = { Unload = Unload, Show = function()
     main.Visible = true
-    float.Visible = false
+    float.Visible = true
 end }
+
+-- carrega o logo: escreve o PNG, vira asset; sem suporte, fica a letra "F"
+task.spawn(function()
+    local ok = pcall(function()
+        assert(writefile and getcustomasset, "sem writefile/getcustomasset")
+        local name = "fusion_logo.png"
+        writefile(name, b64decode(LOGO_B64))
+        local asset = getcustomasset(name)
+        assert(asset and asset ~= "", "asset vazio")
+        for _, s in ipairs(logoSlots) do
+            s.img.Image = asset
+            s.img.ImageTransparency = 0
+            s.fb.Visible = false
+        end
+    end)
+    if not ok then
+        print("[FUSION] logo em imagem indisponivel neste executor, usando letra F")
+    end
+end)
 
 print("[FUSION HUB] interface carregada")
