@@ -9,7 +9,7 @@ do
     local G3 = Color3.fromRGB(38, 38, 38)
     local K = Color3.fromRGB(8, 8, 8)
 
-    local gui, card, scale, bar, status, pct
+    local gui, card, scale, bar, status, pct, logoFrame, logoTxt
     local function guiParent()
         local ok, h = pcall(function() return gethui and gethui() end)
         if ok and h then return h end
@@ -64,7 +64,8 @@ do
             -- logo quadrado: branco com F preto
             local logo = mk("Frame", { Size = UDim2.new(0, 52, 0, 52), Position = UDim2.new(0.5, 0, 0, 26),
                 AnchorPoint = Vector2.new(0.5, 0), BackgroundColor3 = W, BorderSizePixel = 0 }, card)
-            mk("TextLabel", { Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1, Font = Enum.Font.GothamBlack,
+            logoFrame = logo
+            logoTxt = mk("TextLabel", { Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1, Font = Enum.Font.GothamBlack,
                 Text = "F", TextSize = 34, TextColor3 = K }, logo)
 
             mk("TextLabel", { Size = UDim2.new(1, 0, 0, 20), Position = UDim2.new(0, 0, 0, 90), BackgroundTransparency = 1,
@@ -87,6 +88,22 @@ do
             bar = mk("Frame", { Size = UDim2.new(0, 0, 1, 0), BackgroundColor3 = W, BorderSizePixel = 0 }, track)
 
             TweenService:Create(scale, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+        end)
+    end
+
+    -- logo oficial (PNG embutido no modulo interface): troca o quadrado com a letra F
+    function Splash.logo(F)
+        pcall(function()
+            if not (gui and logoFrame and F.LOGO_B64 and F.b64decode) then return end
+            assert(writefile and getcustomasset, "sem writefile/getcustomasset")
+            writefile("fusion_logo.png", F.b64decode(F.LOGO_B64))
+            local asset = getcustomasset("fusion_logo.png")
+            assert(asset and asset ~= "", "asset vazio")
+            logoFrame.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+            mk("UIStroke", { Color = W, Thickness = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, logoFrame)
+            mk("ImageLabel", { Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1, Image = asset,
+                ScaleType = Enum.ScaleType.Fit }, logoFrame)
+            logoTxt.Visible = false
         end)
     end
 

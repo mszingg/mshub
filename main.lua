@@ -24,7 +24,7 @@ local ORDER = { "core", "interface", "components", "hitbox", "esp", "farm", "mis
 local F = {}
 
 -- tela de carregamento: opcional, baixada a parte (se falhar o loader segue sem ela)
-local Splash = { show = function() end, step = function() end, done = function() end, fail = function() end }
+local Splash = { show = function() end, step = function() end, done = function() end, fail = function() end, logo = function() end }
 pcall(function()
     local src = game:HttpGet(BASE .. "splash.lua")
     local fn = loadstring(src)
@@ -69,5 +69,10 @@ for i, name in ipairs(ORDER) do
     if not okRun then
         return fail(name, e)
     end
+    if name == "interface" then
+        pcall(Splash.logo, F)                                   -- logo oficial no loader
+        pcall(function() F.float.Visible = false end)           -- botao F so aparece depois de carregar
+    end
 end
 Splash.done()
+pcall(function() F.float.Visible = true end)
