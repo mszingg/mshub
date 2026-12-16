@@ -16,6 +16,7 @@ do
         hitRange = 14,      -- servidor so aceita < 20 studs (Physics.canInteract)
         cooldown = 0.45,    -- tempo entre golpes
         zone = 90,          -- normal: so corre atras da bola dentro dessa distancia da posicao inicial
+        mateWait = 2,       -- normal com colegas: segundos esperando um colega tocar antes de tocar de novo
         opInterval = 0.3,   -- OP: segundos entre cada teleporte na bola
         padRadius = 5,      -- distancia (studs) para considerar que chegou no circulo
         joinRetry = 1.2,      -- segundos ate tentar entrar de novo
@@ -635,10 +636,10 @@ do
             end
         end
         local alone = (mates == 0)
-        -- com colegas: depois do meu toque espera alguem tocar (bola sair do alcance) ou 3 s
+        -- com colegas: depois do meu toque espera alguem tocar (bola sair do alcance) ou CFG.mateWait s
         local t = st.touched
         if t then
-            if alone or serverId(ball) ~= t.id or os.clock() - t.t > 3 then
+            if alone or serverId(ball) ~= t.id or os.clock() - t.t > CFG.mateWait then
                 st.touched = nil
             else
                 if d > CFG.hitRange + 6 then t.far = true end
