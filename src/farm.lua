@@ -620,22 +620,42 @@ do
             hum:MoveTo(Vector3.new(st.home.X, hrp.Position.Y, st.home.Z))
         end
         local d = (bp - hrp.Position).Magnitude
-        -- nao toca duas vezes seguidas: espera a bola sair do alcance (alguem tocar) ou 3 s
+        -- posse: ao a bola passar pro outro lado zera a contagem dos meus toques
+        if flat(bp - center):Dot(ax) < -1.5 then
+            st.chain = 0
+            st.touched = nil
+        end
+        local chain = st.chain or 0
+        -- colegas no meu lado (sem contar eu)
+        local mates = 0
+        for _, p in ipairs(Players:GetPlayers()) do
+            local r = p ~= LP and p.Character and p.Character:FindFirstChild("HumanoidRootPart")
+            if r and r.Position.Z > CFG.lobbyZ and flat(r.Position - center):Dot(ax) > 0 then
+                mates = mates + 1
+            end
+        end
+        local alone = (mates == 0)
+        -- com colegas: depois do meu toque espera alguem tocar (bola sair do alcance) ou 3 s
         local t = st.touched
         if t then
-            if serverId(ball) ~= t.id or os.clock() - t.t > 3 then
+            if alone or serverId(ball) ~= t.id or os.clock() - t.t > 3 then
                 st.touched = nil
             else
                 if d > CFG.hitRange + 6 then t.far = true end
                 if t.far then st.touched = nil end
             end
         end
-        if d > CFG.hitRange or os.clock() - st.lastHit < CFG.cooldown then
+        local gap = alone and 0.6 or CFG.cooldown
+        if d > CFG.hitRange or os.clock() - st.lastHit < gap then
             if d > CFG.hitRange and not spike then st.text = string.format("indo na bola (%.0f)", d) end
             return
         end
+        if alone and chain >= 3 then
+            st.text = "3 toques feitos, esperando a bola voltar"
+            return
+        end
         if st.touched then
-            st.text = "ja toquei, esperando outro tocar"
+            st.text = "ja toquei, esperando um colega tocar"
             return
         end
         local h = bp.Y - hrp.Position.Y
@@ -643,8 +663,19 @@ do
         local target = scoreTarget(hrp, center)
         local toTarget = unit(target - hrp.Position)
         local move, look, jumping = "Bump", m and unit(m.Position - hrp.Position) or toTarget, false
-        if spike then
+        if alone then
+            -- sozinho: 3 toques = recebe, levanta, ataca no espaco livre
+            if chain >= 2 or h > 6.5 then
+                move, look, jumping = "Spike", toTarget, true
+            elseif chain == 1 or h > 3 then
+                move, look = "Set", toTarget
+            else
+                look = toTarget
+            end
+        elseif spike then
             move, look, jumping = "Spike", toTarget, true   -- alguem pulou na bola: pula e bate junto
+        elseif chain >= 1 and h > 3 then
+            move, look, jumping = "Spike", toTarget, true   -- ja toquei e um colega levantou: ataque
         elseif h > 6.5 then
             move, look, jumping = "Spike", toTarget, true   -- ataque no espaco livre do outro time
         elseif h > 3 then
@@ -652,7 +683,9 @@ do
         end
         pcall(function() hrp.CFrame = CFrame.new(hrp.Position, hrp.Position + look) end)
         if hit(move, ball, look, Vector3.new(0, 0, 0), jumping) then
+            st.chain = chain + 1
             st.touched = { t = os.clock(), id = serverId(ball), far = false }
+            st.text = string.format("%s (toque %d%s)", move, st.chain, alone and "/3, sozinho" or "")
         end
     end
 
@@ -802,6 +835,7 @@ do
                 st.opBall = nil
                 st.home = hrp.Position            -- lado de casa deste ponto
                 st.touched = nil
+                st.chain = 0
                 hum:MoveTo(hrp.Position)
                 st.ok = true
                 doServe(sb, sbsg)
@@ -834,6 +868,7 @@ do
         if F.predForce then F.predForce(on) end
         if F.headForce then F.headForce(on) end
         st.home, st.lastJoin, st.lastHit, st.lastPick, st.pickIdx, st.arrived, st.lastTp, st.dumped = nil, -1e9, -1e9, -1e9, nil, nil, -1e9, nil
+        st.chain = 0
         st.touched, st.opBall, st.sbAny, st.net, st.lastSb, st.lastServe, st.serveRem = nil, nil, nil, nil, -1e9, -1e9, nil
         st.text = on and "ligado" or "desligado"
         if not on then
