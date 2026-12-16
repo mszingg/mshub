@@ -591,6 +591,65 @@ do
     ------------------------------------------------------------------
     -- loop
     ------------------------------------------------------------------
+    ------------------------------------------------------------------
+    -- NORMAL: busca da bola (intercepta a trajetoria), posicao de espera e toques
+    ------------------------------------------------------------------
+    local GRAV = 17
+    -- velocidade da bola por amostragem (o CLIENT_BALL nem sempre tem velocidade fisica)
+    local function ballVel(ball)
+        local now = os.clock()
+        local b = st.bs
+        if not b or b.ball ~= ball then
+            b = { ball = ball, p = ball.Position, t = now, v = Vector3.new(0, 0, 0) }
+            st.bs = b
+            return b.v
+        end
+        local dt = now - b.t
+        if dt >= 0.05 then
+            local nv = (ball.Position - b.p) / dt
+            if nv.Magnitude > 120 then b.v = Vector3.new(0, 0, 0)       -- teleporte/rebatida: recomeca
+            else b.v = b.v * 0.4 + nv * 0.6 end
+            b.p, b.t = ball.Position, now
+        end
+        local ok, av = pcall(function() return ball.AssemblyLinearVelocity end)
+        if ok and av and av.Magnitude > 1 and b.v.Magnitude < 1 then return av end
+        return b.v
+    end
+
+    -- primeiro ponto da trajetoria que da pra alcancar (altura de toque + andando); senao a queda
+    local function intercept(hrp, hum, ball, v, floorY)
+        local p0 = ball.Position
+        local sp = hum.WalkSpeed or 16
+        local me = flat(hrp.Position)
+        local last = p0
+        for i = 0, 40 do
+            local t = i * 0.1
+            local p = p0 + v * t + Vector3.new(0, -0.5 * GRAV * t * t, 0)
+            if p.Y < floorY + 1.2 then
+                return Vector3.new(last.X, floorY, last.Z), t
+            end
+            last = p
+            if p.Y <= floorY + 6 and (flat(p) - me).Magnitude <= sp * t + 5 then
+                return Vector3.new(p.X, floorY, p.Z), t
+            end
+        end
+        return Vector3.new(last.X, floorY, last.Z), 4
+    end
+
+    -- posicao de espera quando a bola esta do outro lado: pouco atras da rede, seguindo a bola
+    local function readyPos(hrp, center, ax, ball)
+        local home = st.home or hrp.Position
+        local net = st.net
+        if not (net and net.Parent) then return home end
+        local along = netAxis(net)
+        local depthHome = flat(home - center):Dot(ax)
+        local depth = math.clamp(depthHome * 0.6, 6, 16)
+        local lat = math.clamp(flat(ball.Position - center):Dot(along), -14, 14)
+        local q = center + ax * depth + along * lat
+        return Vector3.new(q.X, hrp.Position.Y, q.Z)
+    end
+
+    F.farmDebug = { intercept = intercept, ballVel = ballVel }
     local function stepNormal(hum, hrp, ball)
         if held(ball) then
             hum:MoveTo(hrp.Position)
@@ -600,35 +659,58 @@ do
         local center = courtCenter(hrp)
         st.home = st.home or hrp.Position
         local bp = ball.Position
-        local land = F.predGet and F.predGet()
-        local target = land or bp
-        -- so joga no proprio lado da quadra (lado = o de onde entrou, em relacao ao centro)
+        local v = ballVel(ball)
         local ax = sideAxis(hrp, center, st.home)
-        local function mySide(p) return flat(p - center):Dot(ax) > 0 end
-        -- spike detectado (jogador no ar mirando): vai pro ponto onde a mira cai
-        local spike = F.predTag and F.predTag() == "spike" and land
-        -- nao atravessa a rede: se a bola esta do outro lado, vai ate o ponto mais
-        -- perto dela no MEU lado (colado na rede) e bate de la se alcancar
-        local depth = flat(target - center):Dot(ax)
-        if depth < 2 then
-            target = target + ax * (2 - depth)
-            if not spike then st.text = "bola do outro lado, colando na rede" end
-        end
-        local dz = flat(target - st.home).Magnitude
-        if spike then st.text = "spike detectado, indo e pulando junto" end
-        if dz <= CFG.zone then
-            hum:MoveTo(Vector3.new(target.X, hrp.Position.Y, target.Z))
-        else
-            hum:MoveTo(Vector3.new(st.home.X, hrp.Position.Y, st.home.Z))
-        end
+        local floorY = hrp.Position.Y - ((hum.HipHeight or 2) + ((hrp.Size and hrp.Size.Y or 2) / 2))
         local d = (bp - hrp.Position).Magnitude
-        -- posse: ao a bola passar pro outro lado zera a contagem dos meus toques
-        if flat(bp - center):Dot(ax) < -1.5 then
+        local bdepth = flat(bp - center):Dot(ax)
+
+        -- posse: bola passou pro outro lado = zera a contagem dos meus toques
+        if bdepth < -1.5 then
             st.chain = 0
             st.touched = nil
         end
-        local chain = st.chain or 0
+
+        -- alvo: ponto de queda do spike detectado, ou ponto de interceptacao da trajetoria
+        local land = F.predGet and F.predGet()
+        local spike = F.predTag and F.predTag() == "spike" and land
+        local target
+        if spike then
+            target = land
+            st.text = "spike detectado, indo pro ponto de queda"
+        else
+            target = intercept(hrp, hum, ball, v, floorY)
+        end
+
+        -- nao atravessa a rede: o que estiver do outro lado vira o ponto mais perto da rede, no meu lado
+        local tdepth = flat(target - center):Dot(ax)
+        local dest
+        if tdepth < 2 then
+            local atNet = target + ax * (2 - tdepth)
+            local comingToMe = v:Dot(ax) > 2
+            if comingToMe or spike or flat(bp - atNet).Magnitude <= CFG.hitRange - 2 then
+                dest = atNet
+                if not spike then st.text = "bola do outro lado, colando na rede" end
+            else
+                dest = readyPos(hrp, center, ax, ball)
+                st.text = "bola longe, esperando na posicao"
+            end
+        else
+            dest = target
+            if not spike then st.text = string.format("indo na bola (%.0f)", d) end
+        end
+
+        local dd = flat(dest - hrp.Position).Magnitude
+        if dd <= 1.5 then
+            hum:MoveTo(hrp.Position)
+        elseif flat(dest - st.home).Magnitude <= CFG.zone then
+            hum:MoveTo(Vector3.new(dest.X, hrp.Position.Y, dest.Z))
+        else
+            hum:MoveTo(Vector3.new(st.home.X, hrp.Position.Y, st.home.Z))
+        end
+
         -- colegas no meu lado (sem contar eu)
+        local chain = st.chain or 0
         local mates = 0
         for _, p in ipairs(Players:GetPlayers()) do
             local r = p ~= LP and p.Character and p.Character:FindFirstChild("HumanoidRootPart")
@@ -637,6 +719,7 @@ do
             end
         end
         local alone = (mates == 0)
+
         -- com colegas: depois do meu toque espera alguem tocar (bola sair do alcance) ou CFG.mateWait s
         local t = st.touched
         if t then
@@ -647,11 +730,13 @@ do
                 if t.far then st.touched = nil end
             end
         end
+
+        -- so bate quando alcanca e a bola nao esta subindo rapido (espera descer)
+        local h = bp.Y - hrp.Position.Y
+        local rising = v.Y > 3 and h > 1
         local gap = alone and 0.6 or CFG.cooldown
-        if d > CFG.hitRange or os.clock() - st.lastHit < gap then
-            if d > CFG.hitRange and not spike then st.text = string.format("indo na bola (%.0f)", d) end
-            return
-        end
+        if d > CFG.hitRange or os.clock() - st.lastHit < gap then return end
+        if rising then st.text = "bola subindo, esperando descer" return end
         if alone and chain >= 3 then
             st.text = "3 toques feitos, esperando a bola voltar"
             return
@@ -660,26 +745,26 @@ do
             st.text = "ja toquei, esperando um colega tocar"
             return
         end
-        local h = bp.Y - hrp.Position.Y
+
         local m = mate(hrp, center)
-        local target = scoreTarget(hrp, center)
-        local toTarget = unit(target - hrp.Position)
+        local aim = scoreTarget(hrp, center)
+        local toTarget = unit(aim - hrp.Position)
         local move, look, jumping = "Bump", m and unit(m.Position - hrp.Position) or toTarget, false
         if alone then
-            -- sozinho: 3 toques = recebe, levanta, ataca no espaco livre
+            -- sozinho: 3 toques = recebe, levanta, ataca no espaco livre (spike sem pular)
             if chain >= 2 or h > 6.5 then
-                move, look, jumping = "Spike", toTarget, false
+                move, look = "Spike", toTarget
             elseif chain == 1 or h > 3 then
                 move, look = "Set", toTarget
             else
                 look = toTarget
             end
         elseif spike then
-            move, look, jumping = "Spike", toTarget, false   -- alguem pulou na bola: pula e bate junto
+            move, look = "Spike", toTarget                    -- alguem pulou na bola: bate junto
         elseif chain >= 1 and h > 3 then
-            move, look, jumping = "Spike", toTarget, false   -- ja toquei e um colega levantou: ataque
+            move, look = "Spike", toTarget                    -- ja toquei e um colega levantou: ataque
         elseif h > 6.5 then
-            move, look, jumping = "Spike", toTarget, false   -- ataque no espaco livre do outro time
+            move, look = "Spike", toTarget
         elseif h > 3 then
             move = "Set"
         end
@@ -870,7 +955,7 @@ do
         if F.predForce then F.predForce(on) end
         if F.headForce then F.headForce(on) end
         st.home, st.lastJoin, st.lastHit, st.lastPick, st.pickIdx, st.arrived, st.lastTp, st.dumped = nil, -1e9, -1e9, -1e9, nil, nil, -1e9, nil
-        st.chain = 0
+        st.chain, st.bs = 0, nil
         st.touched, st.opBall, st.sbAny, st.net, st.lastSb, st.lastServe, st.serveRem = nil, nil, nil, nil, -1e9, -1e9, nil
         st.text = on and "ligado" or "desligado"
         if not on then
