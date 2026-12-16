@@ -24,7 +24,7 @@ do
     }
 
     local farm = { on = false, mode = "normal", team = 0, pos = 3 }   -- team 0 = automatico
-    local st = { text = "desligado", ok = false, lastJoin = -1e9, lastHit = -1e9, lastPick = -1e9, lastServe = -1e9, lastBack = -1e9, lastTp = -1e9, touched = nil, aim = nil, home = nil, last = 0 }
+    local st = { text = "desligado", ok = false, lastJoin = -1e9, lastHit = -1e9, lastPick = -1e9, lastServe = -1e9, lastSb = -1e9, lastNet = -1e9, lastBack = -1e9, lastTp = -1e9, touched = nil, aim = nil, home = nil, last = 0 }
 
     ------------------------------------------------------------------
     -- remotes do Knit
@@ -126,8 +126,55 @@ do
         end
     end
 
-    -- centro da quadra = media dos jogadores na partida
+    -- rede da quadra (parte/modelo chamado "Net"): da centro e orientacao reais
+    local function findNet(hrp)
+        local n = st.net
+        if n and n.Parent then return n end
+        st.net = nil
+        if os.clock() - st.lastNet < 8 then return nil end
+        st.lastNet = os.clock()
+        local best, bd = nil, 1e9
+        pcall(function()
+            for _, d in ipairs(Workspace:GetDescendants()) do
+                if (d:IsA("BasePart") or d:IsA("Model")) and string.lower(d.Name) == "net" then
+                    local pos = d:IsA("BasePart") and d.Position or d:GetPivot().Position
+                    local dist = (pos - hrp.Position).Magnitude
+                    if pos.Z > CFG.lobbyZ and dist < 150 and dist < bd then best, bd = d, dist end
+                end
+            end
+        end)
+        st.net = best
+        if best then print("[FUSION] rede achada: " .. best:GetFullName()) end
+        return best
+    end
+    -- eixo lateral da rede (direcao em que a rede se estende), no plano
+    local function netAxis(net)
+        local cf, size
+        if net:IsA("BasePart") then cf, size = net.CFrame, net.Size
+        else cf, size = net:GetBoundingBox() end
+        local v, m = cf.RightVector, size.X
+        if size.Z > m then v, m = cf.LookVector, size.Z end
+        return unit(v)
+    end
+    -- vetor unitario que aponta do lado inimigo para o MEU lado (home = onde saco/fico)
+    local function sideAxis(hrp, center, home)
+        local net = findNet(hrp)
+        if net then
+            local along = netAxis(net)
+            local perp = Vector3.new(-along.Z, 0, along.X)
+            if flat(home - center):Dot(perp) < 0 then perp = -perp end
+            return perp
+        end
+        return unit(home - center)
+    end
+
+    -- centro da quadra = rede (se achada) ou media dos jogadores na partida
     local function courtCenter(hrp)
+        local net = findNet(hrp)
+        if net then
+            local pos = net:IsA("BasePart") and net.Position or net:GetPivot().Position
+            return flat(pos)
+        end
         local sum, n = flat(hrp.Position), 1
         for _, p in ipairs(Players:GetPlayers()) do
             local r = p ~= LP and p.Character and p.Character:FindFirstChild("HumanoidRootPart")
@@ -154,13 +201,14 @@ do
 
     -- ponto livre na quadra adversaria (o mais longe dos oponentes)
     local function scoreTarget(hrp, center)
-        local me = flat(hrp.Position)
-        local ax = unit(center - me)
+        local home = st.home or hrp.Position
+        local me = flat(home)
+        local ax = -sideAxis(hrp, center, home)
         local lat = Vector3.new(-ax.Z, 0, ax.X)
         local opp = {}
         for _, p in ipairs(Players:GetPlayers()) do
             local r = p ~= LP and p.Character and p.Character:FindFirstChild("HumanoidRootPart")
-            if r and r.Position.Z > CFG.lobbyZ and (flat(r.Position) - center):Dot(me - center) < 0 then
+            if r and r.Position.Z > CFG.lobbyZ and (flat(r.Position) - center):Dot(ax) > 0 then
                 opp[#opp + 1] = flat(r.Position)
             end
         end
@@ -406,21 +454,47 @@ do
             end
         end
     end
-    -- saque: o jogo mostra o botao LANCAR quando a bola esta na sua mao
-    local function doServe()
+    -- botao LANCAR visivel = e a minha vez de sacar (some quando a bola sai da mao)
+    local SERVE_NAMES = { serve = true, launch = true, toss = true, throw = true, lancar = true }
+    local SERVE_TEXT = { ["lan\195\167ar"] = true, ["lan\195\135ar"] = true, lancar = true, launch = true, serve = true, saque = true }
+    local function serveButton()
+        -- botao ja conhecido: so olha se esta visivel (barato, todo passo)
+        local k = st.sbAny
+        if k and k.Parent then
+            if st.sbsg and shown(k, st.sbsg) and k.AbsoluteSize.X > 4 then return k, st.sbsg end
+            return nil
+        end
+        st.sbAny = nil
+        -- ainda nao achado: varre a interface de vez em quando (caro)
+        if os.clock() - st.lastSb < 1 then return nil end
+        st.lastSb = os.clock()
+        local pg = pgui()
+        local itf = pg and pg:FindFirstChild("Interface")
+        if not itf then return nil end
+        for _, d in ipairs(itf:GetDescendants()) do
+            if d:IsA("GuiObject") then
+                local hit_ = SERVE_NAMES[string.lower(d.Name)]
+                if not hit_ and (d:IsA("TextLabel") or d:IsA("TextButton")) then
+                    hit_ = SERVE_TEXT[string.lower((d.Text or ""):match("^%s*(.-)%s*$"))]
+                end
+                if hit_ and shown(d, itf) then
+                    local g = d
+                    while g and not g:IsA("GuiButton") do g = g.Parent end
+                    if g and g:IsA("GuiButton") and g.AbsoluteSize.X > 4 and shown(g, itf) then
+                        st.sbAny, st.sbsg = g, itf
+                        return g, itf
+                    end
+                end
+            end
+        end
+        return nil
+    end
+    local function doServe(b, sg)
         if os.clock() - st.lastServe < 0.5 then return end
         st.lastServe = os.clock()
-        local b, sg
-        for _, n in ipairs({ "Serve", "Launch", "Toss", "Throw" }) do
-            b, sg = gameBtn(n)
-            if b then break end
-        end
-        if not b then b, sg = findByText({ "lan\195\167ar", "lancar", "launch", "serve", "saque" }) end
         if b then
             clickBtn(b, sg)
             st.text = "sacando (botao " .. tostring(b.Name) .. ")"
-        else
-            st.text = "bola na mao, botao de saque nao achado"
         end
         -- tambem tenta os remotes do Knit com nome de saque (descobertos pelo nome)
         if not st.serveRem then
@@ -518,8 +592,7 @@ do
     local function stepNormal(hum, hrp, ball)
         if held(ball) then
             hum:MoveTo(hrp.Position)
-            if LP.Character and ball:IsDescendantOf(LP.Character) then doServe()
-            else st.text = "bola na mao de outro, parado" end
+            st.text = "bola na mao, esperando soltar"
             return
         end
         local center = courtCenter(hrp)
@@ -528,7 +601,7 @@ do
         local land = F.predGet and F.predGet()
         local target = land or bp
         -- so joga no proprio lado da quadra (lado = o de onde entrou, em relacao ao centro)
-        local ax = unit(st.home - center)
+        local ax = sideAxis(hrp, center, st.home)
         local function mySide(p) return flat(p - center):Dot(ax) > 0 end
         if not (mySide(target) and mySide(bp)) then
             hum:MoveTo(Vector3.new(st.home.X, hrp.Position.Y, st.home.Z))
@@ -542,6 +615,17 @@ do
             hum:MoveTo(Vector3.new(st.home.X, hrp.Position.Y, st.home.Z))
         end
         local d = (bp - hrp.Position).Magnitude
+        do
+            local m0 = mate(hrp, center)
+            if m0 and d > CFG.hitRange then
+                local md = (flat(m0.Position) - flat(target)).Magnitude
+                if md + 6 < flat(hrp.Position - target).Magnitude then
+                    hum:MoveTo(Vector3.new(st.home.X, hrp.Position.Y, st.home.Z))
+                    st.text = "colega mais perto da bola, deixo pra ele"
+                    return
+                end
+            end
+        end
         -- nao toca duas vezes seguidas: espera a bola sair do alcance (alguem tocar) ou 3 s
         local t = st.touched
         if t then
@@ -578,17 +662,15 @@ do
 
     local function stepOP(hum, hrp, ball)
         if held(ball) then
-            if LP.Character and ball:IsDescendantOf(LP.Character) then doServe()
-            else st.text = "bola na mao de outro, parado" end
+            hum:MoveTo(hrp.Position)
+            st.opBall = nil
+            st.text = "bola na mao, esperando soltar"
             return
         end
         local center = courtCenter(hrp)
-        local bp = ball.Position
-        local look = unit(scoreTarget(hrp, center) - hrp.Position)
-        local pos = bp + Vector3.new(0, 0.5, 0)
-        -- gruda na bola a cada passo (segue o tempo todo)
-        pcall(function() hrp.CFrame = CFrame.new(pos, pos + look) end)
-        pcall(function() hrp.AssemblyLinearVelocity = Vector3.new(0, 0, 0) end)
+        local look = unit(scoreTarget(hrp, center) - ball.Position)
+        -- a cada frame (bind abaixo) o personagem gruda na bola e olha pro alvo
+        st.opBall, st.opLook = ball, look
         if os.clock() - st.lastTp < CFG.opInterval then return end
         st.lastTp = os.clock()
         st.text = "OP: seguindo e batendo na bola"
@@ -596,8 +678,8 @@ do
         for _, d in ipairs({ 0.02, 0.12 }) do
             task.delay(d, function()
                 if not (farm.on and ball.Parent) then return end
-                local b, itf = gameBtn("Bump")
-                if b then pcall(clickBtn, b, itf) end
+                local okb, b, itf = pcall(gameBtn, "Bump")
+                if okb and b then pcall(clickBtn, b, itf) end
                 hit("Bump", ball, look, Vector3.new(0, 0, 0), false)
             end)
         end
@@ -616,6 +698,18 @@ do
             local flatMag = math.sqrt(math.max(0, 1 - pitch * pitch))
             cam.CFrame = CFrame.new(pos, pos + Vector3.new(dir.X * flatMag, pitch, dir.Z * flatMag))
         end)
+    end)
+
+    -- OP: segue a bola a CADA frame (nao so a cada 0,08 s)
+    bind(RunService.Heartbeat, function()
+        local b = st.opBall
+        if not (b and farm.on and farm.mode == "op" and b.Parent and UIX.alive) then return end
+        local _, hrp = myParts()
+        if not hrp then return end
+        local pos = b.Position + Vector3.new(0, 0.5, 0)
+        local look = st.opLook or Vector3.new(0, 0, -1)
+        pcall(function() hrp.CFrame = CFrame.new(pos, pos + look) end)
+        pcall(function() hrp.AssemblyLinearVelocity = Vector3.new(0, 0, 0) end)
     end)
 
     local acc = 0
@@ -706,14 +800,27 @@ do
                 end
                 return
             end
+            -- minha vez de sacar: botao LANCAR na tela
+            local sb, sbsg = serveButton()
+            if sb then
+                st.opBall = nil
+                st.home = hrp.Position            -- lado de casa deste ponto
+                st.touched = nil
+                hum:MoveTo(hrp.Position)
+                st.ok = true
+                doServe(sb, sbsg)
+                return
+            end
             local ball = farmBall(hrp) or getBall()
             if ball and (ball.Position - hrp.Position).Magnitude > 300 then ball = nil end
             if not ball or not ball.Parent then
+                st.opBall = nil
                 st.ok = true
                 st.text = "na partida, esperando bola"
                 return
             end
             st.ok = true
+            st.home = st.home or hrp.Position
             if farm.mode == "op" then stepOP(hum, hrp, ball) else stepNormal(hum, hrp, ball) end
         end)
         if not ok then st.text = "erro: " .. tostring(err) st.ok = false end
@@ -730,7 +837,7 @@ do
         farm.on = on
         if F.predForce then F.predForce(on) end
         st.home, st.lastJoin, st.lastHit, st.lastPick, st.pickIdx, st.arrived, st.lastTp, st.dumped = nil, -1e9, -1e9, -1e9, nil, nil, -1e9, nil
-        st.touched = nil
+        st.touched, st.opBall, st.sbAny, st.net, st.lastSb, st.lastServe, st.serveRem = nil, nil, nil, nil, -1e9, -1e9, nil
         st.text = on and "ligado" or "desligado"
         if not on then
             local hum = myParts()
