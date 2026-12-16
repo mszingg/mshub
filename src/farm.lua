@@ -693,11 +693,41 @@ do
                 if not spike then st.text = "bola do outro lado, colando na rede" end
             else
                 dest = readyPos(hrp, center, ax, ball)
+                local nowd = os.clock()
+                if nowd > (st.driftT or 0) then
+                    st.driftT = nowd + 2 + math.random() * 2.5
+                    st.drift = Vector3.new((math.random() - 0.5) * 4, 0, (math.random() - 0.5) * 4)
+                end
+                dest = dest + (st.drift or Vector3.new(0, 0, 0))
                 st.text = "bola longe, esperando na posicao"
             end
         else
             dest = target
             if not spike then st.text = string.format("indo na bola (%.0f)", d) end
+        end
+
+        -- jogador de verdade: erra um pouco o ponto, demora pra reagir e nao muda de ideia a cada frame
+        local now = os.clock()
+        local sid = serverId(ball)
+        if st.noiseId ~= sid then
+            st.noiseId = sid
+            st.noise = Vector3.new((math.random() - 0.5) * 3, 0, (math.random() - 0.5) * 3)
+            st.react = now + 0.12 + math.random() * 0.2          -- bola nova: tempo de reacao
+        end
+        if v.Magnitude > 4 then
+            local vd = unit(v)
+            if st.vdir and vd:Dot(st.vdir) < 0.5 then              -- alguem bateu: muda de direcao
+                st.react = now + (spike and 0.05 or 0.1 + math.random() * 0.2)
+            end
+            st.vdir = vd
+        end
+        if flat(dest - hrp.Position).Magnitude > 6 then dest = dest + (st.noise or Vector3.new(0, 0, 0)) end
+        if now < (st.react or 0) then
+            dest = st.dest or hrp.Position
+        elseif not st.dest or flat(dest - st.dest).Magnitude > 2.5 or now - (st.destT or 0) > 0.4 then
+            st.dest, st.destT = dest, now
+        else
+            dest = st.dest
         end
 
         local dd = flat(dest - hrp.Position).Magnitude
@@ -735,7 +765,7 @@ do
         local h = bp.Y - hrp.Position.Y
         local rising = v.Y > 3 and h > 1
         local gap = alone and 0.6 or CFG.cooldown
-        if d > CFG.hitRange or os.clock() - st.lastHit < gap then return end
+        if d > CFG.hitRange or os.clock() - st.lastHit < gap then st.hitAt = nil return end
         if rising then st.text = "bola subindo, esperando descer" return end
         if alone and chain >= 3 then
             st.text = "3 toques feitos, esperando a bola voltar"
@@ -745,6 +775,11 @@ do
             st.text = "ja toquei, esperando um colega tocar"
             return
         end
+
+        -- nao bate no frame exato em que alcanca: pequeno atraso de gente
+        if not st.hitAt then st.hitAt = os.clock() + 0.04 + math.random() * 0.18 end
+        if os.clock() < st.hitAt then return end
+        st.hitAt = nil
 
         local m = mate(hrp, center)
         local aim = scoreTarget(hrp, center)
@@ -955,7 +990,7 @@ do
         if F.predForce then F.predForce(on) end
         if F.headForce then F.headForce(on) end
         st.home, st.lastJoin, st.lastHit, st.lastPick, st.pickIdx, st.arrived, st.lastTp, st.dumped = nil, -1e9, -1e9, -1e9, nil, nil, -1e9, nil
-        st.chain, st.bs = 0, nil
+        st.chain, st.bs, st.dest, st.react, st.hitAt = 0, nil, nil, nil, nil
         st.touched, st.opBall, st.sbAny, st.net, st.lastSb, st.lastServe, st.serveRem = nil, nil, nil, nil, -1e9, -1e9, nil
         st.text = on and "ligado" or "desligado"
         if not on then
