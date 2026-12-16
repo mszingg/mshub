@@ -191,7 +191,46 @@ end
 local lastScanMs = 0
 local scanGap = 900
 
+-- bola do cliente: Workspace.CLIENT_BALL_<id> (a mesma que o auto farm usa); tem prioridade
+local lastCB = 0
+local function clientBall()
+    local ch = LP.Character
+    local root = ch and ch:FindFirstChild("HumanoidRootPart")
+    local best, bd = nil, 300
+    for _, c in ipairs(Workspace:GetChildren()) do
+        if string.sub(c.Name, 1, 11) == "CLIENT_BALL" then
+            local part
+            if c:IsA("BasePart") then
+                part = c
+            else
+                part = c:FindFirstChild("Cube.001", true)
+                if not (part and part:IsA("BasePart")) then
+                    part = nil
+                    for _, d in ipairs(c:GetDescendants()) do
+                        if d:IsA("BasePart") then part = d break end
+                    end
+                end
+            end
+            if part then
+                local d = root and (part.Position - root.Position).Magnitude or 0
+                if d < bd then best, bd = part, d end
+            end
+        end
+    end
+    return best
+end
+
 local function getBall()
+    local now0 = os.clock()
+    if now0 - lastCB > 0.25 then
+        lastCB = now0
+        local okc, cb = pcall(clientBall)
+        if okc and cb and cb ~= ballRef then
+            ballRef = cb
+            ballManual = false
+            pcall(function() print("[FUSION] bola (CLIENT_BALL): " .. cb:GetFullName()) end)
+        end
+    end
     if validBall(ballRef) then return ballRef end
 
     -- bola em cache sumiu (fim de ponto / respawn): procura imediatamente
