@@ -15,7 +15,7 @@ do
         lobbyZ = -500,      -- lobby ~ z -1350, partidas ~ z 0 (probe)
         hitRange = 14,      -- servidor so aceita < 20 studs (Physics.canInteract)
         cooldown = 0.45,    -- tempo entre golpes
-        zone = 55,          -- normal: so corre atras da bola dentro dessa distancia da posicao inicial
+        zone = 90,          -- normal: so corre atras da bola dentro dessa distancia da posicao inicial
         opInterval = 0.3,   -- OP: segundos entre cada teleporte na bola
         padRadius = 5,      -- distancia (studs) para considerar que chegou no circulo
         joinRetry = 1.2,      -- segundos ate tentar entrar de novo
@@ -603,17 +603,17 @@ do
         -- so joga no proprio lado da quadra (lado = o de onde entrou, em relacao ao centro)
         local ax = sideAxis(hrp, center, st.home)
         local function mySide(p) return flat(p - center):Dot(ax) > 0 end
-        -- spike detectado (jogador no ar mirando): vai direto pro ponto onde a mira cai,
-        -- mesmo com a bola ainda no lado de la
+        -- spike detectado (jogador no ar mirando): vai pro ponto onde a mira cai
         local spike = F.predTag and F.predTag() == "spike" and land
-        local okSide = spike and mySide(target) or (mySide(target) and mySide(bp))
-        if not okSide then
-            hum:MoveTo(Vector3.new(st.home.X, hrp.Position.Y, st.home.Z))
-            st.text = "bola do outro lado, esperando"
-            return
+        -- nao atravessa a rede: se a bola esta do outro lado, vai ate o ponto mais
+        -- perto dela no MEU lado (colado na rede) e bate de la se alcancar
+        local depth = flat(target - center):Dot(ax)
+        if depth < 2 then
+            target = target + ax * (2 - depth)
+            if not spike then st.text = "bola do outro lado, colando na rede" end
         end
         local dz = flat(target - st.home).Magnitude
-        if spike then st.text = "spike detectado, indo pro ponto de queda" end
+        if spike then st.text = "spike detectado, indo e pulando junto" end
         if dz <= CFG.zone then
             hum:MoveTo(Vector3.new(target.X, hrp.Position.Y, target.Z))
         else
@@ -643,7 +643,9 @@ do
         local target = scoreTarget(hrp, center)
         local toTarget = unit(target - hrp.Position)
         local move, look, jumping = "Bump", m and unit(m.Position - hrp.Position) or toTarget, false
-        if h > 6.5 then
+        if spike then
+            move, look, jumping = "Spike", toTarget, true   -- alguem pulou na bola: pula e bate junto
+        elseif h > 6.5 then
             move, look, jumping = "Spike", toTarget, true   -- ataque no espaco livre do outro time
         elseif h > 3 then
             move = "Set"
