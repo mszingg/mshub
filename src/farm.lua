@@ -24,7 +24,7 @@ do
     }
 
     local farm = { on = false, mode = "normal", team = 0, pos = 3 }   -- team 0 = automatico
-    local st = { text = "desligado", ok = false, lastJoin = -1e9, lastHit = -1e9, lastPick = -1e9, lastTp = -1e9, touched = nil, aim = nil, home = nil, last = 0 }
+    local st = { text = "desligado", ok = false, lastJoin = -1e9, lastHit = -1e9, lastPick = -1e9, lastServe = -1e9, lastBack = -1e9, lastTp = -1e9, touched = nil, aim = nil, home = nil, last = 0 }
 
     ------------------------------------------------------------------
     -- remotes do Knit
@@ -351,6 +351,13 @@ do
         return #out
     end
     local function clickBtn(b, sg)
+        local hidden = false
+        pcall(function()
+            if UIX.screen and UIX.screen.Enabled then UIX.screen.Enabled = false hidden = true end
+        end)
+        if hidden then
+            task.delay(0.25, function() pcall(function() if UIX.alive then UIX.screen.Enabled = true end end) end)
+        end
         pcall(function() if firesignal then firesignal(b.MouseButton1Click) end end)
         pcall(function() if firesignal then firesignal(b.Activated) end end)
         pcall(function()
@@ -381,6 +388,55 @@ do
             local b = f and f:FindFirstChild(name)
             if b and b:IsA("GuiButton") and shown(b, itf) and b.AbsoluteSize.X > 4 then return b, itf end
         end
+    end
+
+    -- botao visivel (de qualquer ScreenGui do jogo) cujo texto bate com algum padrao
+    local function findByText(pats)
+        local pg = pgui()
+        if not pg then return nil end
+        for _, sg in ipairs(pg:GetChildren()) do
+            if sg:IsA("ScreenGui") and sg.Enabled and sg ~= UIX.screen and sg.Name ~= "FusionProbe" and sg.Name ~= "FusionLoader" then
+                for _, d in ipairs(sg:GetDescendants()) do
+                    if d:IsA("TextLabel") or d:IsA("TextButton") then
+                        local t = string.lower(d.Text or "")
+                        if t ~= "" then
+                            for _, p in ipairs(pats) do
+                                if string.find(t, p, 1, true) and shown(d, sg) then
+                                    local b = d
+                                    while b and not b:IsA("GuiButton") do b = b.Parent end
+                                    if b and b:IsA("GuiButton") and b.AbsoluteSize.X > 4 then return b, sg end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    -- saque: o jogo mostra o botao LANCAR quando a bola esta na sua mao
+    local function doServe()
+        if os.clock() - st.lastServe < 0.7 then return end
+        st.lastServe = os.clock()
+        local b, sg
+        for _, n in ipairs({ "Serve", "Launch", "Toss", "Throw" }) do
+            b, sg = gameBtn(n)
+            if b then break end
+        end
+        if not b then b, sg = findByText({ "lan\195\167ar", "lancar", "launch", "serve", "saque" }) end
+        if b then
+            clickBtn(b, sg)
+            st.text = "sacando (botao " .. tostring(b.Name) .. ")"
+        else
+            st.text = "bola na mao, botao de saque nao achado"
+        end
+    end
+    -- "VOLTA(R) AO LOBBY": clicar nele fecha a tela de espera que fica presa depois de entrar
+    local function doBack()
+        if os.clock() - st.lastBack < 2.5 then return false end
+        st.lastBack = os.clock()
+        local b, sg = findByText({ "volta" })
+        if b then clickBtn(b, sg) return true end
+        return false
     end
 
     -- tela real do jogo: Interface.TeamSelection.{1,2}.TeamHolder.<slot> (ImageButton);
@@ -450,7 +506,8 @@ do
     local function stepNormal(hum, hrp, ball)
         if held(ball) then
             hum:MoveTo(hrp.Position)
-            st.text = "bola na mao (saque), parado"
+            if LP.Character and ball:IsDescendantOf(LP.Character) then doServe()
+            else st.text = "bola na mao de outro, parado" end
             return
         end
         local center = courtCenter(hrp)
@@ -509,7 +566,8 @@ do
 
     local function stepOP(hum, hrp, ball)
         if held(ball) then
-            st.text = "bola na mao (saque), parado"
+            if LP.Character and ball:IsDescendantOf(LP.Character) then doServe()
+            else st.text = "bola na mao de outro, parado" end
             return
         end
         if os.clock() - st.lastTp < CFG.opInterval then
@@ -562,10 +620,22 @@ do
             local oks, slots, free, itf, mine = pcall(teamSlots)
             if oks and slots then
                 if mine then
-                    st.text = string.format("na vaga (time %d, pos %d), esperando a partida", mine.team, mine.pos)
                     st.ok = true
-                    return
+                    if inLobby(hrp) then
+                        st.text = string.format("na vaga (time %d, pos %d), esperando a partida", mine.team, mine.pos)
+                        return
+                    end
+                    -- ja esta na quadra mas a tela de espera ficou presa: fecha e joga
+                    if doBack() then st.text = "fechando a tela de espera (voltar)" end
+                    local b0 = farmBall(hrp)
+                    if not b0 then
+                        st.text = string.format("na vaga (time %d, pos %d), esperando a partida", mine.team, mine.pos)
+                        return
+                    end
+                    slots = nil
                 end
+            end
+            if oks and slots then
                 if os.clock() - st.lastPick >= 1.2 then
                     st.lastPick = os.clock()
                     if #slots == 0 then
