@@ -17,6 +17,7 @@ do
         cooldown = 0.45,    -- tempo entre golpes
         zone = 90,          -- normal: so corre atras da bola dentro dessa distancia da posicao inicial
         mateWait = 2,       -- normal com colegas: segundos esperando um colega tocar antes de tocar de novo
+        jumpDelay = 0.07,   -- spike: segundos entre o pulo e o golpe (antes 0.2, batia tarde/fraco)
         opInterval = 0.3,   -- OP: segundos entre cada teleporte na bola
         padRadius = 5,      -- distancia (studs) para considerar que chegou no circulo
         joinRetry = 1.2,      -- segundos ate tentar entrar de novo
@@ -261,12 +262,12 @@ do
             callAsync("BallService", "Interact", {
                 Charge = 1, Move = move, SpecialCharge = 0,
                 TiltDirection = Vector3.new(0, 1, 0), BallId = sid,
-                MoveDirection = moveDir or Vector3.new(0, 0, 0), Key = key,
+                MoveDirection = (moveDir and moveDir.Magnitude > 0) and moveDir or (move == "Spike" and look or Vector3.new(0, 0, 0)), Key = key,
                 From = "Client", LookVector = look,
                 Timestamp = Workspace:GetServerTimeNow(), ClientCanRunSpecial = false,
             })
         end
-        if jumping then task.delay(0.2, send) else send() end
+        if jumping then task.delay(CFG.jumpDelay, send) else send() end
         st.lastHit = os.clock()
         st.text = move .. " ->bola " .. tostring(sid)
         return true
