@@ -351,13 +351,6 @@ do
         return #out
     end
     local function clickBtn(b, sg)
-        local hidden = false
-        pcall(function()
-            if UIX.screen and UIX.screen.Enabled then UIX.screen.Enabled = false hidden = true end
-        end)
-        if hidden then
-            task.delay(0.25, function() pcall(function() if UIX.alive then UIX.screen.Enabled = true end end) end)
-        end
         pcall(function() if firesignal then firesignal(b.MouseButton1Click) end end)
         pcall(function() if firesignal then firesignal(b.Activated) end end)
         pcall(function()
@@ -430,15 +423,6 @@ do
             st.text = "bola na mao, botao de saque nao achado"
         end
     end
-    -- "VOLTA(R) AO LOBBY": clicar nele fecha a tela de espera que fica presa depois de entrar
-    local function doBack()
-        if os.clock() - st.lastBack < 2.5 then return false end
-        st.lastBack = os.clock()
-        local b, sg = findByText({ "volta" })
-        if b then clickBtn(b, sg) return true end
-        return false
-    end
-
     -- tela real do jogo: Interface.TeamSelection.{1,2}.TeamHolder.<slot> (ImageButton);
     -- o numero da posicao esta em PlayerPosition; slot ocupado tem Username/Headshot
     local function teamSlots()
@@ -570,19 +554,18 @@ do
             else st.text = "bola na mao de outro, parado" end
             return
         end
-        if os.clock() - st.lastTp < CFG.opInterval then
-            pcall(function() hrp.AssemblyLinearVelocity = Vector3.new(0, 0, 0) end)
-            return
-        end
-        st.lastTp = os.clock()
         local center = courtCenter(hrp)
         local bp = ball.Position
         local look = unit(scoreTarget(hrp, center) - hrp.Position)
         local pos = bp + Vector3.new(0, 0.5, 0)
+        -- gruda na bola a cada passo (segue o tempo todo)
         pcall(function() hrp.CFrame = CFrame.new(pos, pos + look) end)
         pcall(function() hrp.AssemblyLinearVelocity = Vector3.new(0, 0, 0) end)
-        -- bate 2x por teleporte: botao BUMP do jogo (acao legitima) + remote
-        for _, d in ipairs({ 0.05, 0.16 }) do
+        if os.clock() - st.lastTp < CFG.opInterval then return end
+        st.lastTp = os.clock()
+        st.text = "OP: seguindo e batendo na bola"
+        -- bate 2x por ciclo: botao BUMP do jogo + remote
+        for _, d in ipairs({ 0.02, 0.12 }) do
             task.delay(d, function()
                 if not (farm.on and ball.Parent) then return end
                 local b, itf = gameBtn("Bump")
@@ -625,8 +608,7 @@ do
                         st.text = string.format("na vaga (time %d, pos %d), esperando a partida", mine.team, mine.pos)
                         return
                     end
-                    -- ja esta na quadra mas a tela de espera ficou presa: fecha e joga
-                    if doBack() then st.text = "fechando a tela de espera (voltar)" end
+                    -- ja esta na quadra: joga mesmo com a tela de espera aberta
                     local b0 = farmBall(hrp)
                     if not b0 then
                         st.text = string.format("na vaga (time %d, pos %d), esperando a partida", mine.team, mine.pos)
