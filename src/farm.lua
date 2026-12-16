@@ -668,18 +668,18 @@ do
         if alone then
             -- sozinho: 3 toques = recebe, levanta, ataca no espaco livre
             if chain >= 2 or h > 6.5 then
-                move, look, jumping = "Spike", toTarget, true
+                move, look, jumping = "Spike", toTarget, false
             elseif chain == 1 or h > 3 then
                 move, look = "Set", toTarget
             else
                 look = toTarget
             end
         elseif spike then
-            move, look, jumping = "Spike", toTarget, true   -- alguem pulou na bola: pula e bate junto
+            move, look, jumping = "Spike", toTarget, false   -- alguem pulou na bola: pula e bate junto
         elseif chain >= 1 and h > 3 then
-            move, look, jumping = "Spike", toTarget, true   -- ja toquei e um colega levantou: ataque
+            move, look, jumping = "Spike", toTarget, false   -- ja toquei e um colega levantou: ataque
         elseif h > 6.5 then
-            move, look, jumping = "Spike", toTarget, true   -- ataque no espaco livre do outro time
+            move, look, jumping = "Spike", toTarget, false   -- ataque no espaco livre do outro time
         elseif h > 3 then
             move = "Set"
         end
@@ -941,12 +941,12 @@ do
     -- Combate: Silent Spike (botao na tela; clicou = spike, mesmo no chao)
     ------------------------------------------------------------------
     local UIS = game:GetService("UserInputService")
-    local silent = { on = false, btn = nil, dragging = false, moved = false }
+    local silent = { on = false, btn = nil, dragging = false, moved = false, locked = false }
     local function silentFlash(t)
-        local b = silent.btn
-        if not b then return end
-        b.Text = t
-        task.delay(0.7, function() if silent.btn == b then b.Text = "SPIKE" end end)
+        local b, l = silent.btn, silent.label
+        if not (b and l) then return end
+        l.Text = t
+        task.delay(0.7, function() if silent.btn == b and l.Parent then l.Text = "SPIKE" end end)
     end
     local function silentSpike()
         local _, hrp = myParts()
@@ -960,38 +960,86 @@ do
         if look.Magnitude < 0.5 then look = hrp.CFrame.LookVector end
         if hit("Spike", ball, look, look, false) then silentFlash("OK") end
     end
+    local FONT_B = F.FONT_B or FONT_M
+    local function silentLockUI()
+        local c = silent.chip
+        if c then
+            c.Text = silent.locked and "LOCK" or "FREE"
+            c.BackgroundColor3 = silent.locked and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(30, 30, 34)
+            c.TextColor3 = silent.locked and Color3.fromRGB(0, 0, 0) or Color3.fromRGB(200, 200, 205)
+        end
+        if silent.stroke then
+            silent.stroke.Color = silent.locked and Color3.fromRGB(255, 255, 255) or C.purple
+        end
+    end
     local function silentShow(on)
         if silent.btn then pcall(function() silent.btn:Destroy() end) silent.btn = nil end
+        silent.chip, silent.stroke = nil, nil
         if not on then return end
         local b = new("TextButton", {
-            Size = UDim2.new(0, 64, 0, 64),
-            Position = UDim2.new(1, -150, 0.5, -32),
-            BackgroundColor3 = Color3.fromRGB(0, 0, 0),
-            BackgroundTransparency = 0.15,
+            Size = UDim2.new(0, 76, 0, 76),
+            Position = silent.pos or UDim2.new(1, -160, 0.5, -38),
+            BackgroundColor3 = Color3.fromRGB(10, 10, 14),
+            BackgroundTransparency = 0.08,
             BorderSizePixel = 0,
             AutoButtonColor = false,
-            Font = FONT_M,
-            Text = "SPIKE",
-            TextSize = 13,
-            TextColor3 = Color3.fromRGB(255, 255, 255),
+            Text = "",
             ZIndex = 50,
         }, F.screen)
-        corner(b, UDim.new(0, 3))
-        new("UIStroke", { Color = C.purple, Thickness = 1.5, Transparency = 0.2 }, b)
-        silent.btn = b
+        corner(b, UDim.new(0, 4))
+        silent.stroke = new("UIStroke", { Color = C.purple, Thickness = 2, Transparency = 0.05 }, b)
+        new("UIGradient", {
+            Rotation = 90,
+            Color = ColorSequence.new(Color3.fromRGB(70, 40, 120), Color3.fromRGB(8, 8, 12)),
+            Transparency = NumberSequence.new(0.55, 0),
+        }, b)
+        -- barra de destaque no topo e linha divisoria
+        new("Frame", { Size = UDim2.new(1, -16, 0, 2), Position = UDim2.new(0, 8, 0, 22),
+            BackgroundColor3 = C.purple, BorderSizePixel = 0, ZIndex = 51 }, b)
+        silent.label = new("TextLabel", {
+            Size = UDim2.new(1, 0, 0, 30), Position = UDim2.new(0, 0, 0, 30),
+            BackgroundTransparency = 1, Font = FONT_B, Text = "SPIKE", TextSize = 19,
+            TextColor3 = Color3.fromRGB(255, 255, 255), ZIndex = 52,
+        }, b)
+        silent.sub = new("TextLabel", {
+            Size = UDim2.new(1, 0, 0, 12), Position = UDim2.new(0, 0, 1, -17),
+            BackgroundTransparency = 1, Font = FONT_M, Text = "SILENT", TextSize = 9,
+            TextColor3 = Color3.fromRGB(170, 170, 180), ZIndex = 52,
+        }, b)
+        -- chip de trava: toque nele = trava/destrava a posicao do botao
+        local chip = new("TextButton", {
+            Size = UDim2.new(0, 34, 0, 15), Position = UDim2.new(0, 6, 0, 4),
+            BackgroundColor3 = Color3.fromRGB(30, 30, 34), BorderSizePixel = 0,
+            AutoButtonColor = false, Font = FONT_B, Text = "FREE", TextSize = 9,
+            TextColor3 = Color3.fromRGB(200, 200, 205), ZIndex = 53,
+        }, b)
+        corner(chip, UDim.new(0, 2))
+        silent.btn, silent.chip = b, chip
+        silentLockUI()
+        chip.MouseButton1Click:Connect(function()
+            silent.locked = not silent.locked
+            silentLockUI()
+        end)
         local startIn, startPos
+        local function inChip(pos)
+            local cp, cs = chip.AbsolutePosition, chip.AbsoluteSize
+            return pos.X >= cp.X and pos.X <= cp.X + cs.X and pos.Y >= cp.Y and pos.Y <= cp.Y + cs.Y
+        end
         b.InputBegan:Connect(function(i)
+            if inChip(i.Position) then return end   -- toque no chip so trava/destrava
             if i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseButton1 then
                 silent.dragging, silent.moved = true, false
                 startIn, startPos = i.Position, b.Position
             end
         end)
         bind(UIS.InputChanged, function(i)
-            if silent.dragging and startIn and (i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseMovement) then
+            if silent.dragging and startIn and not silent.locked
+                and (i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseMovement) then
                 local d = i.Position - startIn
                 if d.Magnitude > 8 then silent.moved = true end
                 if silent.moved and silent.btn == b then
                     b.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+                    silent.pos = b.Position
                 end
             end
         end)
@@ -1007,6 +1055,10 @@ do
             silent.on = on
             silentShow(on)
         end, nil, "botao na tela: toca = spike na bola, mesmo no chao")
+        makeToggle(F.combatList, 51, "Travar botao Silent Spike", false, function(on)
+            silent.locked = on
+            silentLockUI()
+        end, nil, "trava a posicao: nao move mais ao arrastar")
     end
 
     UIX.farmCleanup = function()
