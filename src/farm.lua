@@ -603,12 +603,17 @@ do
         -- so joga no proprio lado da quadra (lado = o de onde entrou, em relacao ao centro)
         local ax = sideAxis(hrp, center, st.home)
         local function mySide(p) return flat(p - center):Dot(ax) > 0 end
-        if not (mySide(target) and mySide(bp)) then
+        -- spike detectado (jogador no ar mirando): vai direto pro ponto onde a mira cai,
+        -- mesmo com a bola ainda no lado de la
+        local spike = F.predTag and F.predTag() == "spike" and land
+        local okSide = spike and mySide(target) or (mySide(target) and mySide(bp))
+        if not okSide then
             hum:MoveTo(Vector3.new(st.home.X, hrp.Position.Y, st.home.Z))
             st.text = "bola do outro lado, esperando"
             return
         end
         local dz = flat(target - st.home).Magnitude
+        if spike then st.text = "spike detectado, indo pro ponto de queda" end
         if dz <= CFG.zone then
             hum:MoveTo(Vector3.new(target.X, hrp.Position.Y, target.Z))
         else
@@ -626,7 +631,7 @@ do
             end
         end
         if d > CFG.hitRange or os.clock() - st.lastHit < CFG.cooldown then
-            if d > CFG.hitRange then st.text = string.format("indo na bola (%.0f)", d) end
+            if d > CFG.hitRange and not spike then st.text = string.format("indo na bola (%.0f)", d) end
             return
         end
         if st.touched then

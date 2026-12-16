@@ -518,6 +518,7 @@ do
     end)
 
     F.predGet = function() return pred.disp or pred.land, pred.eta end
+    F.predTag = function() return pred.tag end
     F.headForce = function(v)
         esp.headForce = v and true or false
         if not esp.headForce and not esp.head then hideHead() end
