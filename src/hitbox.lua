@@ -532,5 +532,5 @@ end)
 -- exporta para os outros modulos
 F.ballRef = function() return ballRef end
 UIX.hitboxCleanup = restoreHitbox
-F.getBall, F.hitbox, F.inCharacter = getBall, hitbox, inCharacter
+F.getBall, F.hitbox, F.inCharacter, F.combatList = getBall, hitbox, inCharacter, hbList
 end

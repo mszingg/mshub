@@ -937,8 +937,81 @@ do
         end
     end)
 
+    ------------------------------------------------------------------
+    -- Combate: Silent Spike (botao na tela; clicou = spike, mesmo no chao)
+    ------------------------------------------------------------------
+    local UIS = game:GetService("UserInputService")
+    local silent = { on = false, btn = nil, dragging = false, moved = false }
+    local function silentFlash(t)
+        local b = silent.btn
+        if not b then return end
+        b.Text = t
+        task.delay(0.7, function() if silent.btn == b then b.Text = "SPIKE" end end)
+    end
+    local function silentSpike()
+        local _, hrp = myParts()
+        if not hrp then silentFlash("SEM CHAR") return end
+        local ball = farmBall(hrp)
+        if not ball then silentFlash("SEM BOLA") return end
+        if (ball.Position - hrp.Position).Magnitude > 18 then silentFlash("LONGE") return end
+        local cam = Workspace.CurrentCamera
+        local l = cam and cam.CFrame.LookVector or hrp.CFrame.LookVector
+        local look = unit(flat(l))
+        if look.Magnitude < 0.5 then look = hrp.CFrame.LookVector end
+        if hit("Spike", ball, look, look, false) then silentFlash("OK") end
+    end
+    local function silentShow(on)
+        if silent.btn then pcall(function() silent.btn:Destroy() end) silent.btn = nil end
+        if not on then return end
+        local b = new("TextButton", {
+            Size = UDim2.new(0, 64, 0, 64),
+            Position = UDim2.new(1, -150, 0.5, -32),
+            BackgroundColor3 = Color3.fromRGB(0, 0, 0),
+            BackgroundTransparency = 0.15,
+            BorderSizePixel = 0,
+            AutoButtonColor = false,
+            Font = FONT_M,
+            Text = "SPIKE",
+            TextSize = 13,
+            TextColor3 = Color3.fromRGB(255, 255, 255),
+            ZIndex = 50,
+        }, F.screen)
+        corner(b, UDim.new(0, 3))
+        new("UIStroke", { Color = C.purple, Thickness = 1.5, Transparency = 0.2 }, b)
+        silent.btn = b
+        local startIn, startPos
+        b.InputBegan:Connect(function(i)
+            if i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseButton1 then
+                silent.dragging, silent.moved = true, false
+                startIn, startPos = i.Position, b.Position
+            end
+        end)
+        bind(UIS.InputChanged, function(i)
+            if silent.dragging and startIn and (i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseMovement) then
+                local d = i.Position - startIn
+                if d.Magnitude > 8 then silent.moved = true end
+                if silent.moved and silent.btn == b then
+                    b.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+                end
+            end
+        end)
+        bind(UIS.InputEnded, function(i)
+            if silent.dragging and (i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseButton1) then
+                silent.dragging = false
+                if not silent.moved and silent.btn == b then task.spawn(silentSpike) end
+            end
+        end)
+    end
+    if F.combatList then
+        makeToggle(F.combatList, 50, "Silent Spike", false, function(on)
+            silent.on = on
+            silentShow(on)
+        end, nil, "botao na tela: toca = spike na bola, mesmo no chao")
+    end
+
     UIX.farmCleanup = function()
         farm.on = false
+        silentShow(false)
         if F.predForce then pcall(F.predForce, false) end
         if F.headForce then pcall(F.headForce, false) end
     end
