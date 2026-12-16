@@ -408,7 +408,7 @@ do
     end
     -- saque: o jogo mostra o botao LANCAR quando a bola esta na sua mao
     local function doServe()
-        if os.clock() - st.lastServe < 0.7 then return end
+        if os.clock() - st.lastServe < 0.5 then return end
         st.lastServe = os.clock()
         local b, sg
         for _, n in ipairs({ "Serve", "Launch", "Toss", "Throw" }) do
@@ -421,6 +421,34 @@ do
             st.text = "sacando (botao " .. tostring(b.Name) .. ")"
         else
             st.text = "bola na mao, botao de saque nao achado"
+        end
+        -- tambem tenta os remotes do Knit com nome de saque (descobertos pelo nome)
+        if not st.serveRem then
+            st.serveRem = {}
+            pcall(function()
+                local k = knitRoot()
+                local sv = k and k:FindFirstChild("Services")
+                for _, svc in ipairs(sv and sv:GetChildren() or {}) do
+                    for _, kind in ipairs(svc:GetChildren()) do
+                        for _, r in ipairs(kind:GetChildren()) do
+                            local n = string.lower(r.Name)
+                            if string.find(n, "serve", 1, true) or string.find(n, "launch", 1, true)
+                                or string.find(n, "toss", 1, true) or string.find(n, "throw", 1, true) then
+                                st.serveRem[#st.serveRem + 1] = r
+                            end
+                        end
+                    end
+                end
+            end)
+            print("[FUSION] remotes de saque achados: " .. #st.serveRem)
+            for _, r in ipairs(st.serveRem) do print("[FUSION]   " .. r:GetFullName()) end
+        end
+        for _, r in ipairs(st.serveRem) do
+            task.spawn(function()
+                pcall(function()
+                    if r:IsA("RemoteFunction") then r:InvokeServer() else r:FireServer() end
+                end)
+            end)
         end
     end
     -- tela real do jogo: Interface.TeamSelection.{1,2}.TeamHolder.<slot> (ImageButton);
