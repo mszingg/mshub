@@ -951,15 +951,48 @@ do
     local function silentSpike()
         local _, hrp = myParts()
         if not hrp then silentFlash("SEM CHAR") return end
-        local ball = farmBall(hrp)
+        local ball = farmBall(hrp) or getBall()
         if not ball then silentFlash("SEM BOLA") return end
-        if (ball.Position - hrp.Position).Magnitude > 18 then silentFlash("LONGE") return end
+        local d = (ball.Position - hrp.Position).Magnitude
+        if d > 18 then silentFlash("LONGE") return end
+        if os.clock() - (silent.last or -1e9) < 0.25 then return end   -- anti duplo-clique
+
+        -- lado e colegas (mesma regra do auto farm)
+        local center = courtCenter(hrp)
+        local ax = sideAxis(hrp, center, st.home or hrp.Position)
+        if flat(ball.Position - center):Dot(ax) < -1.5 then      -- bola foi pro outro lado: nova posse
+            st.chain, st.touched = 0, nil
+        end
+        local mates = 0
+        for _, p in ipairs(Players:GetPlayers()) do
+            local r = p ~= LP and p.Character and p.Character:FindFirstChild("HumanoidRootPart")
+            if r and r.Position.Z > CFG.lobbyZ and flat(r.Position - center):Dot(ax) > 0 then mates = mates + 1 end
+        end
+        local alone = (mates == 0)
+        local chain = st.chain or 0
+        local t = st.touched
+        if t then   -- libera de novo quando alguem tocou (bola saiu do alcance), a bola mudou ou passou o tempo
+            if alone or serverId(ball) ~= t.id or os.clock() - t.t > CFG.mateWait or d > CFG.hitRange + 6 then
+                st.touched = nil
+            end
+        end
+        if st.touched then silentFlash("JA TOCOU") return end
+        if alone and chain >= 3 then silentFlash("3 TOQUES") return end
+
         local cam = Workspace.CurrentCamera
         local l = cam and cam.CFrame.LookVector or hrp.CFrame.LookVector
         local look = unit(flat(l))
         if look.Magnitude < 0.5 then look = hrp.CFrame.LookVector end
-        if hit("Spike", ball, look, look, false) then silentFlash("OK") end
+        if hit("Spike", ball, look, look, false) then
+            silent.last = os.clock()
+            st.chain = chain + 1
+            st.touched = { t = os.clock(), id = serverId(ball), far = false }
+            silentFlash(alone and ("OK " .. st.chain .. "/3") or "OK")
+        else
+            silentFlash("ERRO")
+        end
     end
+    F.silentSpike = silentSpike
     local FONT_B = F.FONT_B or FONT_M
     local function silentLockUI()
         local c = silent.chip
@@ -1020,6 +1053,10 @@ do
             silent.locked = not silent.locked
             silentLockUI()
         end)
+        b.Activated:Connect(function()
+            if silent.moved then return end          -- foi arrasto, nao toque
+            task.spawn(silentSpike)
+        end)
         local startIn, startPos
         local function inChip(pos)
             local cp, cs = chip.AbsolutePosition, chip.AbsoluteSize
@@ -1046,7 +1083,6 @@ do
         bind(UIS.InputEnded, function(i)
             if silent.dragging and (i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseButton1) then
                 silent.dragging = false
-                if not silent.moved and silent.btn == b then task.spawn(silentSpike) end
             end
         end)
     end
