@@ -615,17 +615,6 @@ do
             hum:MoveTo(Vector3.new(st.home.X, hrp.Position.Y, st.home.Z))
         end
         local d = (bp - hrp.Position).Magnitude
-        do
-            local m0 = mate(hrp, center)
-            if m0 and d > CFG.hitRange then
-                local md = (flat(m0.Position) - flat(target)).Magnitude
-                if md + 6 < flat(hrp.Position - target).Magnitude then
-                    hum:MoveTo(Vector3.new(st.home.X, hrp.Position.Y, st.home.Z))
-                    st.text = "colega mais perto da bola, deixo pra ele"
-                    return
-                end
-            end
-        end
         -- nao toca duas vezes seguidas: espera a bola sair do alcance (alguem tocar) ou 3 s
         local t = st.touched
         if t then
