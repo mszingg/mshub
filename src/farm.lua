@@ -825,6 +825,7 @@ do
     local row = makeToggle(list, 0, "Auto farm", false, function(on)
         farm.on = on
         if F.predForce then F.predForce(on) end
+        if F.headForce then F.headForce(on) end
         st.home, st.lastJoin, st.lastHit, st.lastPick, st.pickIdx, st.arrived, st.lastTp, st.dumped = nil, -1e9, -1e9, -1e9, nil, nil, -1e9, nil
         st.touched, st.opBall, st.sbAny, st.net, st.lastSb, st.lastServe, st.serveRem = nil, nil, nil, nil, -1e9, -1e9, nil
         st.text = on and "ligado" or "desligado"
@@ -895,6 +896,7 @@ do
     UIX.farmCleanup = function()
         farm.on = false
         if F.predForce then pcall(F.predForce, false) end
+        if F.headForce then pcall(F.headForce, false) end
     end
 end
 end

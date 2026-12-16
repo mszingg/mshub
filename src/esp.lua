@@ -19,7 +19,7 @@ do
     end)
     local SIM = { step = 0.08, maxT = 3.6, hz = 12, maxBounces = 3, minSpeed = 3 }
 
-    local esp = { head = false, pred = false, force = false, thick = 10, range = 15 }
+    local esp = { head = false, headForce = false, pred = false, force = false, thick = 10, range = 15 }
     local headParts = {}   -- holders (Part) de cada jogador
     local headFx = {}      -- Beam 3D + ponto no impacto: some atras de paredes
     local pad, padFx = nil, nil
@@ -458,7 +458,7 @@ do
     local headWasOn = false
     bind(RunService.RenderStepped, function()
         if not UIX.alive then return end
-        if esp.head then
+        if esp.head or esp.headForce then
             headWasOn = true
             local ok = pcall(updateHead)
             if not ok then hideHead() end
@@ -518,6 +518,10 @@ do
     end)
 
     F.predGet = function() return pred.disp or pred.land, pred.eta end
+    F.headForce = function(v)
+        esp.headForce = v and true or false
+        if not esp.headForce and not esp.head then hideHead() end
+    end
     F.predForce = function(v)
         esp.force = v and true or false
         if not esp.force and not esp.pred then hidePred() end
