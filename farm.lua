@@ -581,7 +581,12 @@ do
     ------------------------------------------------------------------
     -- tela de time ficou aberta com a camera presa enquanto o farm joga:
     -- esconde a tela e devolve a camera ao personagem (NAO VERIFICADO em jogo)
-    local function restoreView(itf, hum)
+    local function camInfo(cam)
+        return string.format("tipo=%s subject=%s fov=%.0f pitch=%.2f dist=%.0f", tostring(cam.CameraType),
+            cam.CameraSubject and cam.CameraSubject.ClassName or "nil", cam.FieldOfView, cam.CFrame.LookVector.Y,
+            (cam.CFrame.Position - (st.hrpPos or cam.CFrame.Position)).Magnitude)
+    end
+    local function restoreView(itf, hum, hrp)
         if os.clock() - (st.lastView or -1e9) < 0.5 then return end
         st.lastView = os.clock()
         pcall(function()
@@ -590,8 +595,24 @@ do
         end)
         pcall(function()
             local cam = Workspace.CurrentCamera
-            if cam.CameraType ~= Enum.CameraType.Custom then cam.CameraType = Enum.CameraType.Custom end
-            if hum and cam.CameraSubject ~= hum then cam.CameraSubject = hum end
+            st.hrpPos = hrp and hrp.Position
+            local snap = st.camSnap
+            if not st.viewLogged then
+                st.viewLogged = true
+                print("[FUSION] camera na quadra: " .. camInfo(cam))
+                if snap then print("[FUSION] camera salva ao ligar: tipo=" .. tostring(snap.type) .. " fov=" .. tostring(snap.fov)) end
+                local ps = LP:FindFirstChild("PlayerScripts")
+                if ps then
+                    for _, d in ipairs(ps:GetDescendants()) do
+                        if string.find(string.lower(d.Name), "camera", 1, true) then print("[FUSION] script de camera: " .. d:GetFullName() .. " (" .. d.ClassName .. ")") end
+                    end
+                end
+            end
+            cam.CameraType = (snap and snap.type) or Enum.CameraType.Custom
+            if cam.CameraType == Enum.CameraType.Scriptable then cam.CameraType = Enum.CameraType.Custom end
+            cam.CameraSubject = hum
+            if snap and snap.fov then cam.FieldOfView = snap.fov end
+            LP.CameraMode = Enum.CameraMode.Classic
         end)
     end
 
@@ -917,7 +938,7 @@ do
                         st.text = mine and string.format("na vaga (time %d, pos %d), esperando a partida", mine.team, mine.pos) or "na quadra, esperando bola"
                         return
                     end
-                    restoreView(itf, hum)
+                    restoreView(itf, hum, hrp)
                     slots = nil
                 end
             end
@@ -1023,6 +1044,13 @@ do
         st.home, st.lastJoin, st.lastHit, st.lastPick, st.pickIdx, st.arrived, st.lastTp, st.dumped = nil, -1e9, -1e9, -1e9, nil, nil, -1e9, nil
         st.chain, st.bs, st.dest, st.react, st.hitAt = 0, nil, nil, nil, nil
         st.touched, st.opBall, st.sbAny, st.net, st.lastSb, st.lastServe, st.serveRem = nil, nil, nil, nil, -1e9, -1e9, nil
+        st.viewLogged, st.camSnap = nil, nil
+        if on then
+            pcall(function()
+                local cam = Workspace.CurrentCamera
+                st.camSnap = { type = cam.CameraType, fov = cam.FieldOfView }
+            end)
+        end
         st.text = on and "ligado" or "desligado"
         if not on then
             local hum = myParts()
