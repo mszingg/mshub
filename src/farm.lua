@@ -491,40 +491,53 @@ do
         end
         return nil
     end
-    local function doServe(b, sg)
-        if os.clock() - st.lastServe < 0.5 then return end
-        st.lastServe = os.clock()
-        if b then
-            clickBtn(b, sg)
-            st.text = "sacando (botao " .. tostring(b.Name) .. ")"
-        end
-        -- tambem tenta os remotes do Knit com nome de saque (descobertos pelo nome)
-        if not st.serveRem then
-            st.serveRem = {}
-            pcall(function()
-                local k = knitRoot()
-                local sv = k and k:FindFirstChild("Services")
-                for _, svc in ipairs(sv and sv:GetChildren() or {}) do
-                    for _, kind in ipairs(svc:GetChildren()) do
-                        for _, r in ipairs(kind:GetChildren()) do
-                            local n = string.lower(r.Name)
-                            if string.find(n, "serve", 1, true) or string.find(n, "launch", 1, true)
-                                or string.find(n, "toss", 1, true) or string.find(n, "throw", 1, true) then
-                                st.serveRem[#st.serveRem + 1] = r
-                            end
-                        end
-                    end
+    -- Saque real (decompile Registry.Toss): 1o toque no Toss mostra a bola de forca
+    -- (IsPowerBallVisible); 2o toque, 0.5s+ depois, chama GameService.RF.Serve(direcao, carga).
+    -- Entao: clica, espera 0.65s, clica de novo. Os argumentos reais de Serve sao aprendidos
+    -- quando voce sacar uma vez na mao (hook) e reaproveitados; nada e inventado.
+    local function learnServe()
+        if st.serveHook then return end
+        st.serveHook = true
+        pcall(function()
+            if not (hookmetamethod and getnamecallmethod) then return end
+            local old
+            old = hookmetamethod(game, "__namecall", function(self, ...)
+                local m = getnamecallmethod()
+                if m == "InvokeServer" and typeof(self) == "Instance" and self.Name == "Serve" and not st.serveBusy then
+                    st.serveArgs = table.pack(...)
+                    st.serveLearned = os.clock()
                 end
+                return old(self, ...)
             end)
-            print("[FUSION] remotes de saque achados: " .. #st.serveRem)
-            for _, r in ipairs(st.serveRem) do print("[FUSION]   " .. r:GetFullName()) end
-        end
-        for _, r in ipairs(st.serveRem) do
-            task.spawn(function()
-                pcall(function()
-                    if r:IsA("RemoteFunction") then r:InvokeServer() else r:FireServer() end
-                end)
-            end)
+        end)
+    end
+    local function doServe(b, sg)
+        learnServe()
+        local now = os.clock()
+        if now - st.lastServe < 0.65 then return end
+        st.lastServe = now
+        if not b then return end
+        -- ciclo: fase 0 = mostrar bola de forca, fase 1 = lancar
+        if now - (st.serveAt or -1e9) > 4 then st.servePh = 0 end
+        st.serveAt = now
+        clickBtn(b, sg)
+        if st.servePh == 0 then
+            st.servePh = 1
+            st.text = "saque: mostrando forca"
+        else
+            st.servePh = 0
+            st.text = "saque: lancando"
+            -- reforco: reenvia o Serve real com os argumentos aprendidos
+            if st.serveArgs then
+                local r = remote("GameService", "RF", "Serve")
+                if r then
+                    task.spawn(function()
+                        st.serveBusy = true
+                        pcall(function() r:InvokeServer(table.unpack(st.serveArgs, 1, st.serveArgs.n)) end)
+                        st.serveBusy = false
+                    end)
+                end
+            end
         end
     end
     -- tela real do jogo: Interface.TeamSelection.{1,2}.TeamHolder.<slot> (ImageButton);
