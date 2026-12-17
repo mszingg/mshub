@@ -579,6 +579,22 @@ do
     end
 
     ------------------------------------------------------------------
+    -- tela de time ficou aberta com a camera presa enquanto o farm joga:
+    -- esconde a tela e devolve a camera ao personagem (NAO VERIFICADO em jogo)
+    local function restoreView(itf, hum)
+        if os.clock() - (st.lastView or -1e9) < 0.5 then return end
+        st.lastView = os.clock()
+        pcall(function()
+            local ts = itf and itf:FindFirstChild("TeamSelection")
+            if ts and ts:IsA("GuiObject") and ts.Visible then ts.Visible = false end
+        end)
+        pcall(function()
+            local cam = Workspace.CurrentCamera
+            if cam.CameraType ~= Enum.CameraType.Custom then cam.CameraType = Enum.CameraType.Custom end
+            if hum and cam.CameraSubject ~= hum then cam.CameraSubject = hum end
+        end)
+    end
+
     -- entrar na partida (circulo PLAY do lobby + RequestJoin)
     ------------------------------------------------------------------
     local function playPad()
@@ -888,7 +904,8 @@ do
             -- tela de escolha de time aberta (lobby OU entre partidas): resolve antes de tudo
             local oks, slots, free, itf, mine = pcall(teamSlots)
             if oks and slots then
-                if mine then
+                local onCourt = not inLobby(hrp) and farmBall(hrp)
+                if mine or onCourt then
                     st.ok = true
                     if inLobby(hrp) then
                         st.text = string.format("na vaga (time %d, pos %d), esperando a partida", mine.team, mine.pos)
@@ -897,9 +914,10 @@ do
                     -- ja esta na quadra: joga mesmo com a tela de espera aberta
                     local b0 = farmBall(hrp)
                     if not b0 then
-                        st.text = string.format("na vaga (time %d, pos %d), esperando a partida", mine.team, mine.pos)
+                        st.text = mine and string.format("na vaga (time %d, pos %d), esperando a partida", mine.team, mine.pos) or "na quadra, esperando bola"
                         return
                     end
+                    restoreView(itf, hum)
                     slots = nil
                 end
             end
