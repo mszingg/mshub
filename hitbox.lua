@@ -293,8 +293,12 @@ local hitbox = {
     saved = {},
 }
 
+-- BYPASS: duty-cycle stealth (expandida ON / original OFF com jitter)
+local BYPASS = F.Bypass or (getgenv and getgenv()).FusionBypass
+
 local function restoreOne(part, rec)
     if not (part and part.Parent and rec) then return end
+    if BYPASS and BYPASS.release then BYPASS.release(part) end
     pcall(function()
         part.Size = rec.size
         part.Color = rec.color
@@ -376,10 +380,18 @@ local function applyHitbox()
 
     local base = rec.size
     local v = math.max(hitbox.size, base.X, base.Y, base.Z)
-    pcall(function()
-        ball.Size = Vector3.new(v, v, v)
-        ball.Transparency = 1          -- a peça real fica invisivel; quem aparece e o indicador
-    end)
+    local vals = {
+        size         = Vector3.new(v, v, v),
+        transparency = 1,              -- a peça real fica invisivel; quem aparece e o indicador
+    }
+    if BYPASS and BYPASS.hold then
+        BYPASS.hold(ball, vals)
+    else
+        pcall(function()
+            ball.Size = vals.size
+            ball.Transparency = vals.transparency
+        end)
+    end
     updateVis(ball, base, v)
 end
 

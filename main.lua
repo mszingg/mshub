@@ -23,6 +23,17 @@ local ORDER = { "core", "interface", "components", "hitbox", "esp", "farm", "mis
 
 local F = {}
 
+-- BYPASS: escudo de kick + filtro de remote + janela stealth da hitbox
+pcall(function()
+    if GENV.FusionBypass then
+        F.Bypass = GENV.FusionBypass
+    else
+        local src = game:HttpGet(BASE .. "bypass.lua")
+        local fn = loadstring(src)
+        if fn then F.Bypass = fn() end
+    end
+end)
+
 -- tela de carregamento: opcional, baixada a parte (se falhar o loader segue sem ela)
 local Splash = { show = function() end, step = function() end, done = function() end, fail = function() end, logo = function() end }
 pcall(function()
