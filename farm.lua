@@ -905,7 +905,7 @@ do
     -- esta na quadra e a camera olha quase reto pra baixo, assume uma camera
     -- por tras do personagem virada pro centro da quadra. Nao mexe durante o golpe
     -- (st.aim). NAO VERIFICADO em jogo.
-    bind(RunService.RenderStepped, function()
+    local function followCamStep()
         if not (farm.on and UIX.alive) or st.aim then
             if st.followCam then
                 st.followCam = false
@@ -927,8 +927,11 @@ do
             cam.CameraType = Enum.CameraType.Scriptable
             local eye = hrp.Position - dir * 14 + Vector3.new(0, 9, 0)
             cam.CFrame = CFrame.new(eye, hrp.Position + dir * 8)
+            cam.FieldOfView = 70
         end)
-    end)
+    end
+    pcall(function() RunService:UnbindFromRenderStep("FusionFollowCam") end)
+    RunService:BindToRenderStep("FusionFollowCam", 2000, followCamStep)   -- depois do script de camera do jogo
 
     -- OP: segue a bola a CADA frame (nao so a cada 0,08 s)
     bind(RunService.Heartbeat, function()
@@ -1307,6 +1310,8 @@ do
 
     UIX.farmCleanup = function()
         farm.on = false
+        pcall(function() RunService:UnbindFromRenderStep("FusionFollowCam") end)
+        pcall(function() Workspace.CurrentCamera.CameraType = Enum.CameraType.Custom end)
         silentShow(false)
         if F.predForce then pcall(F.predForce, false) end
         if F.headForce then pcall(F.headForce, false) end
