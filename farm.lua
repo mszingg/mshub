@@ -901,6 +901,35 @@ do
         end)
     end)
 
+    -- camera presa de cima (o jogo a trava depois da tela de time): quando o farm
+    -- esta na quadra e a camera olha quase reto pra baixo, assume uma camera
+    -- por tras do personagem virada pro centro da quadra. Nao mexe durante o golpe
+    -- (st.aim). NAO VERIFICADO em jogo.
+    bind(RunService.RenderStepped, function()
+        if not (farm.on and UIX.alive) or st.aim then
+            if st.followCam then
+                st.followCam = false
+                pcall(function() Workspace.CurrentCamera.CameraType = Enum.CameraType.Custom end)
+            end
+            return
+        end
+        pcall(function()
+            local hum, hrp = myParts()
+            local cam = Workspace.CurrentCamera
+            if not (hum and hrp and cam) or inLobby(hrp) then st.followCam = false return end
+            local stuck = cam.CFrame.LookVector.Y < -0.85
+            if not (stuck or st.followCam) then return end
+            local center = courtCenter(hrp)
+            local dir = flat((center or (hrp.Position + hrp.CFrame.LookVector)) - hrp.Position)
+            if dir.Magnitude < 1 then dir = flat(hrp.CFrame.LookVector) end
+            dir = dir.Unit
+            st.followCam = true
+            cam.CameraType = Enum.CameraType.Scriptable
+            local eye = hrp.Position - dir * 14 + Vector3.new(0, 9, 0)
+            cam.CFrame = CFrame.new(eye, hrp.Position + dir * 8)
+        end)
+    end)
+
     -- OP: segue a bola a CADA frame (nao so a cada 0,08 s)
     bind(RunService.Heartbeat, function()
         local b = st.opBall
