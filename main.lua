@@ -6,6 +6,7 @@
       components  linhas, toggle, slider, paginas
       hitbox      deteccao da bola + hitbox (aba Combate)
       esp         headline + ball predictor (aba ESP)
+      spins       auto spin + rollback (aba Spins)
       misc        modo leve (aba Misc)
       tabs        abas, busca, arrastar, botao flutuante
       unload      descarregar + logo
@@ -19,7 +20,7 @@
 local GENV = (getgenv and getgenv()) or _G
 local REF = GENV.FUSION_REF or "main"
 local BASE = "https://raw.githubusercontent.com/mszingg/mshub/" .. REF .. "/"
-local ORDER = { "core", "interface", "components", "hitbox", "esp", "farm", "misc", "tools", "tabs", "unload" }
+local ORDER = { "core", "interface", "components", "hitbox", "esp", "spins", "farm", "misc", "tools", "tabs", "unload" }
 
 local F = {}
 
@@ -54,7 +55,7 @@ local function fail(name, why)
     -- desfaz o que ja foi criado
     local U = F.UIX
     if U then
-        for _, k in ipairs({ "hitboxCleanup", "espCleanup", "farmCleanup", "miscCleanup" }) do
+        for _, k in ipairs({ "hitboxCleanup", "espCleanup", "spinsCleanup", "farmCleanup", "miscCleanup" }) do
             if U[k] then pcall(U[k]) end
         end
         if U.screen then pcall(function() U.screen:Destroy() end) end

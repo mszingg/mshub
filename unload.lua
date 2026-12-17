@@ -8,6 +8,7 @@ local function Unload()
     if UIX.hitboxCleanup then pcall(UIX.hitboxCleanup) end
     if UIX.espCleanup then pcall(UIX.espCleanup) end
     if UIX.farmCleanup then pcall(UIX.farmCleanup) end
+    if UIX.spinsCleanup then pcall(UIX.spinsCleanup) end
     if UIX.miscCleanup then pcall(UIX.miscCleanup) end
     for _, c in ipairs(conns) do
         pcall(function() c:Disconnect() end)
