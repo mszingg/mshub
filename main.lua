@@ -19,7 +19,7 @@
 local GENV = (getgenv and getgenv()) or _G
 local REF = GENV.FUSION_REF or "main"
 local BASE = "https://raw.githubusercontent.com/mszingg/mshub/" .. REF .. "/"
-local ORDER = { "core", "interface", "components", "hitbox", "esp", "farm", "misc", "tools", "spins", "tabs", "unload" }
+local ORDER = { "core", "interface", "components", "hitbox", "esp", "farm", "misc", "tools", "tabs", "unload" }
 
 local F = {}
 
