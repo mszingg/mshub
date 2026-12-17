@@ -15,11 +15,11 @@ do
     local ReplicatedStorage = game:GetService("ReplicatedStorage")
     local TeleportService    = game:GetService("TeleportService")
 
-    local st = { on = false, text = "desligado", ok = false, tries = 0, fails = 0, spins = nil, rollbacks = 0, clicked = {} }
-    local cfg = { interval = 1.2, teto = 300, autoRoll = true, rejoin = false }
+    local st = { on = false, text = "desligado", ok = false, tries = 0, fails = 0, spins = nil, rollbacks = 0, rejoining = false, clicked = {} }
+    local cfg = { interval = 1.2, teto = 300, autoRoll = true, rejoin = true }
     local targetBox = nil
     local spinRF, rollRF, discAt = nil, nil, -1e9
-    local hist, rolling = {}, false   -- anel de 60s do contador / trava do botao manual
+    local hist = {}   -- anel de 60s do contador
 
     ------------------------------------------------------------------
     -- GUI do jogo (PlayerGui + CoreGui, fora da nossa tela Fusion)
@@ -42,18 +42,16 @@ do
         return true
     end
 
-    local function roots()
-        local r = {}
-        local pg = LP:FindFirstChild("PlayerGui")
-        if pg then r[#r + 1] = pg end
-        local ok, cg = pcall(function() return game:GetService("CoreGui") end)
-        if ok and cg then r[#r + 1] = cg end
-        return r
-    end
+    -- cache de arvore: o passe inteiro roda no maximo ~5x por segundo e so
+    -- desce no CoreGui quando o PlayerGui nao fala de spin/giro (o menu do
+    -- jogo mora no PlayerGui; varrer CoreGui inteira toda hora era o lag)
+    local guiCache, guiCacheAt = nil, -1e9
 
     local function guiTexts()
+        local now = os.clock()
+        if guiCache and now - guiCacheAt < 0.2 then return guiCache end
         local out = {}
-        for _, root in ipairs(roots()) do
+        local function walk(root)
             for _, d in ipairs(root:GetDescendants()) do
                 if (d:IsA("TextLabel") or d:IsA("TextButton") or d:IsA("TextBox"))
                     and not isOurs(d) then
@@ -61,10 +59,31 @@ do
                 end
             end
         end
+        local pg = LP:FindFirstChild("PlayerGui")
+        local ctx = false
+        if pg then
+            walk(pg)
+            for _, d in ipairs(out) do
+                local t = string.lower(d.Text or "")
+                local pn = string.lower(
+                    (d.Parent and d.Parent.Name or "") .. " "
+                    .. (d.Parent and d.Parent.Parent and d.Parent.Parent.Name or ""))
+                if string.find(t, "spin", 1, true) or string.find(t, "giro", 1, true)
+                    or string.find(pn, "spin", 1, true) or string.find(pn, "giro", 1, true) then
+                    ctx = true
+                    break
+                end
+            end
+        end
+        if not ctx then
+            local ok, cg = pcall(function() return game:GetService("CoreGui") end)
+            if ok and cg then walk(cg) end
+        end
+        guiCache, guiCacheAt = out, now
         return out
     end
 
-    -- "Spins: 5" / "5 spins" / "spin restante: 5"
+    -- "Spins: 5" / "5 spins" / "giros: 3" / numero puro em painel de spin
     local function readCount()
         local best = nil
         for _, d in ipairs(guiTexts()) do
@@ -72,22 +91,52 @@ do
                 local t = string.lower(d.Text or "")
                 local n = tonumber(
                     string.match(t, "spins?%s*[:%-%.]?%s*(%d+)")
-                    or string.match(t, "(%d+)%s*spins?"))
+                    or string.match(t, "(%d+)%s*spins?")
+                    or string.match(t, "giros?%s*[:%-%.]?%s*(%d+)")
+                    or string.match(t, "(%d+)%s*giros?"))
+                if not n then
+                    -- numero puro so vale se o painel pai fala de spin/giro
+                    n = tonumber(t)
+                    if n then
+                        local ctx = string.lower(
+                            (d.Parent and d.Parent.Name or "") .. " "
+                            .. (d.Parent and d.Parent.Parent and d.Parent.Parent.Name or ""))
+                        if not string.find(ctx, "spin", 1, true)
+                            and not string.find(ctx, "giro", 1, true) then
+                            n = nil
+                        end
+                    end
+                end
                 if n and (best == nil or n < best) then best = n end
             end
         end
         return best
     end
 
-    -- anel: guarda o contador a cada mudanca, janela de 60s (fica sempre
-    -- com a amostra mais velha, mesmo parada — estado parado = estado de 60s)
-    local function pushHist(n, t)
-        t = t or os.clock()
+    -- anel: so empurra quando o contador muda. Guarda 10 min — o alvo do
+    -- botao prefere a amostra de 60s atras e so cai na mais velha se a de
+    -- 60s nao devolve nada (contador zerado ha mais de um minuto)
+    local function pushHist(n)
         local last = hist[#hist]
-        if last and last.n == n and t - last.t < 2 then return end
+        if last and last.n == n then return end
+        local t = os.clock()
         hist[#hist + 1] = { t = t, n = n }
-        while #hist > 1 and t - hist[1].t > 60 do table.remove(hist, 1) end
-        while #hist > 64 do table.remove(hist, 1) end
+        while #hist > 1 and hist[2].t <= t - 600 do table.remove(hist, 1) end
+        while #hist > 512 do table.remove(hist, 1) end
+    end
+
+    -- (valor alvo, idade em segundos) ou nil quando nao ha o que devolver.
+    -- Prefere a amostra de 60s atras (o que o usuario pediu); se ela nao
+    -- devolve nada (zerou faz mais de 1 minuto), cai na mais velha (10 min)
+    local function pickTarget(now)
+        for i = #hist, 1, -1 do
+            if hist[i].t <= now - 60 then
+                if hist[i].n > now then return hist[i].n, now - hist[i].t end
+                break
+            end
+        end
+        if hist[1].n > now then return hist[1].n, now - hist[1].t end
+        return nil
     end
 
     local function target()
@@ -208,16 +257,25 @@ do
             end
         end
 
-        if not spinRF or not rollRF then
-            for _, d in ipairs(ReplicatedStorage:GetDescendants()) do
+        -- fallback fora do Knit: so no toggle-on (force) e 2 niveis —
+        -- GetDescendants na ReplicatedStorage inteira a cada 5s engasgava
+        if force and (not spinRF or not rollRF) then
+            local function take(e)
+                local n = string.lower(e.Name)
+                if not spinRF and string.find(n, "spin", 1, true)
+                    and not hasPat(n, SPIN_SKIP) then
+                    spinRF = e
+                end
+                if not rollRF and hasPat(n, ROLL_PAT) then
+                    rollRF = e
+                end
+            end
+            for _, d in ipairs(ReplicatedStorage:GetChildren()) do
                 if d:IsA("RemoteFunction") then
-                    local n = string.lower(d.Name)
-                    if not spinRF and string.find(n, "spin", 1, true)
-                        and not hasPat(n, SPIN_SKIP) then
-                        spinRF = d
-                    end
-                    if not rollRF and hasPat(n, ROLL_PAT) then
-                        rollRF = d
+                    take(d)
+                elseif d:IsA("Folder") or d:IsA("Model") then
+                    for _, e in ipairs(d:GetChildren()) do
+                        if e:IsA("RemoteFunction") then take(e) end
                     end
                 end
             end
@@ -245,6 +303,20 @@ do
     ------------------------------------------------------------------
     -- rollback
     ------------------------------------------------------------------
+    local function rejoinNow(prefix)
+        st.text = prefix .. " → rejoin"
+        local ok = pcall(function()
+            TeleportService:Teleport(game.PlaceId, LP)
+        end)
+        if ok then
+            st.on = false
+            st.rejoining = true
+            return true
+        end
+        st.text = prefix .. " → rejoin falhou"
+        return false
+    end
+
     local function doRollback()
         discover(true)
         if rollRF then
@@ -264,75 +336,68 @@ do
             end
         end
         if cfg.rejoin then
-            st.text = "rollback: rejoin"
-            local ok = pcall(function()
-                TeleportService:Teleport(game.PlaceId, LP)
-            end)
-            if ok then
-                st.on = false
-                return true
-            end
-            st.text = "rollback: rejoin falhou"
-            return false
+            return rejoinNow("rollback")
         end
         if not rollRF then st.text = "sem remote de rollback (liga o rejoin)" end
         return false
     end
 
     ------------------------------------------------------------------
-    -- BOTAO MANUAL: devolve o contador ao valor observado ha 60s
+    -- BOTAO MANUAL: devolve o contador ao valor observado ha 60s.
+    -- Sem remote ou remote morto → rejoin na hora: o botao SEMPRE age.
     ------------------------------------------------------------------
+    local lastRoll = -1e9
     local function manualRollback()
-        if rolling then return end
-        rolling = true
+        if os.clock() - lastRoll < 3 then return end   -- trava por tempo (nao pega em estado)
+        lastRoll = os.clock()
+        local wasOn = st.on
+        st.on = false                    -- segura o auto durante a restauracao
         local ok, err = pcall(function()
             local now = readCount()
-            if now == nil then
-                st.text = "rollback manual: contador do jogo não achado"
-                return
-            end
-            if #hist == 0 then
-                st.text = "rollback manual: sem histórico — deixa o contador visível um pouco"
-                return
-            end
-            local alvo = hist[1].n            -- amostra mais velha da janela
-            local delta = alvo - now
-            if delta <= 0 then
-                st.text = "rollback manual: já está no estado de 60s (" .. now .. ")"
-                return
-            end
-            discover(true)
-            if not rollRF then
-                if cfg.rejoin then
-                    st.text = "rollback manual: sem remote → rejoin"
-                    pcall(function() TeleportService:Teleport(game.PlaceId, LP) end)
-                    st.on = false
-                else
-                    st.text = "rollback manual: sem remote de rollback"
-                end
-                return
-            end
-            st.text = "rollback manual: devolvendo " .. delta .. " spins"
-            local lastC, stalls = nil, 0
-            for _ = 1, delta + 3 do
-                local c = readCount()
-                if c ~= nil and c >= alvo then break end
-                if c == lastC then stalls = stalls + 1 else stalls = 0 end
-                lastC = c
-                if stalls >= 3 then break end       -- remote nao move o contador
-                if not invoke(rollRF) then
-                    st.text = "rollback manual: remote falhou"
+            if now ~= nil and #hist > 0 then
+                local alvo, age = pickTarget(now)
+                if not alvo then
+                    st.text = "rollback manual: nada a devolver (" .. now .. ")"
                     return
                 end
-                task.wait(0.8)
+                local delta = alvo - now
+                discover(true)
+                if rollRF then
+                    st.text = "rollback manual: devolvendo " .. delta
+                        .. " (estado de " .. math.floor(age) .. "s)"
+                    local lastC, stalls = nil, 0
+                    for _ = 1, delta + 3 do
+                        local c = readCount()
+                        if c ~= nil and c >= alvo then break end
+                        if c == lastC then stalls = stalls + 1 else stalls = 0 end
+                        lastC = c
+                        if stalls >= 3 then break end       -- remote nao move o contador
+                        if not invoke(rollRF) then break end
+                        task.wait(0.8)
+                    end
+                    local c = readCount()
+                    if c ~= nil and c >= alvo - 1 then
+                        st.text = "rollback manual: ok · contador " .. c
+                        return
+                    end
+                end
+            else
+                -- sem leitura do contador: melhor tentativa → uma chamada no
+                -- remote de rollback (se ele devolve tudo de uma, resolve)
+                discover(true)
+                if rollRF then
+                    st.text = "rollback manual: sem leitura → chamada unica"
+                    invoke(rollRF)
+                    task.wait(1.5)
+                end
             end
-            local c = readCount()
-            st.text = (c ~= nil and c >= alvo)
-                and ("rollback manual: ok · contador " .. c)
-                or "rollback manual: remote não devolveu o bastante"
+            rejoinNow("rollback manual")
         end)
-        rolling = false
         if not ok then st.text = "rollback manual: erro " .. tostring(err) end
+        if wasOn and not st.rejoining then
+            st.fails = 0
+            st.on = true                 -- auto volta a girar
+        end
     end
 
     ------------------------------------------------------------------
@@ -470,6 +535,7 @@ do
         if on then
             st.tries = 0
             st.spins = nil
+            st.rejoining = false
             st.text = "procurando menu de spins"
             discover(true)
         else
@@ -512,7 +578,7 @@ do
         cfg.autoRoll = on
     end, 56, "Acabou os spins → devolve e continua girando", nil)
 
-    makeToggle(list, 5, "Rejoin no rollback", false, function(on)
+    makeToggle(list, 5, "Rejoin no rollback", true, function(on)
         cfg.rejoin = on
     end, 56, "Sem remote de rollback → entra de novo no jogo", nil)
 
@@ -532,6 +598,7 @@ do
     corner(rollBtn, UDim.new(0, 8))
     border(rollBtn, C.stroke)
     onClick(rollBtn, function()
+        st.text = "rollback manual: analisando…"   -- feedback no toque
         rollBtn.BackgroundColor3 = Color3.fromRGB(48, 34, 72)
         task.delay(0.12, function()
             if rollBtn and rollBtn.Parent then
@@ -555,6 +622,7 @@ do
         TextYAlignment = Enum.TextYAlignment.Top,
     }, list)
     task.spawn(function()
+        local lastTxt, lastCol = nil, nil
         while UIX.alive do
             local cNow = readCount()
             if cNow ~= nil then
@@ -562,9 +630,11 @@ do
                 pushHist(cNow)
             end
             local extra = (type(st.spins) == "number") and (" · restantes " .. st.spins) or ""
-            lbl.Text = "spins: " .. tostring(st.text) .. extra
-            lbl.TextColor3 = st.ok and C.green or (st.on and C.purple2 or C.muted)
-            task.wait(0.3)
+            local txt = "spins: " .. tostring(st.text) .. extra
+            local col = st.ok and C.green or (st.on and C.purple2 or C.muted)
+            if txt ~= lastTxt then lbl.Text = txt lastTxt = txt end
+            if col ~= lastCol then lbl.TextColor3 = col lastCol = col end
+            task.wait(0.5)
         end
     end)
 
