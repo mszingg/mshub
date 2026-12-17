@@ -1,6 +1,6 @@
 -- Fusion Hub · modulo spins (aba Spins: auto spin + rollback)
 return function(F)
-local C, FONT_M, LP, UIX, border, corner, new, pages, rowBase = F.C, F.FONT_M, F.LP, F.UIX, F.border, F.corner, F.new, F.pages, F.rowBase
+local C, FONT_M, LP, UIX, border, corner, new, onClick, pages, rowBase = F.C, F.FONT_M, F.LP, F.UIX, F.border, F.corner, F.new, F.onClick, F.pages, F.rowBase
 local makeList, makeSlider, makeToggle = F.makeList, F.makeSlider, F.makeToggle
 --[[
     AUTO SPIN + ROLLBACK
@@ -19,6 +19,7 @@ do
     local cfg = { interval = 1.2, teto = 300, autoRoll = true, rejoin = false }
     local targetBox = nil
     local spinRF, rollRF, discAt = nil, nil, -1e9
+    local hist, rolling = {}, false   -- anel de 60s do contador / trava do botao manual
 
     ------------------------------------------------------------------
     -- GUI do jogo (PlayerGui + CoreGui, fora da nossa tela Fusion)
@@ -76,6 +77,17 @@ do
             end
         end
         return best
+    end
+
+    -- anel: guarda o contador a cada mudanca, janela de 60s (fica sempre
+    -- com a amostra mais velha, mesmo parada — estado parado = estado de 60s)
+    local function pushHist(n, t)
+        t = t or os.clock()
+        local last = hist[#hist]
+        if last and last.n == n and t - last.t < 2 then return end
+        hist[#hist + 1] = { t = t, n = n }
+        while #hist > 1 and t - hist[1].t > 60 do table.remove(hist, 1) end
+        while #hist > 64 do table.remove(hist, 1) end
     end
 
     local function target()
@@ -268,6 +280,62 @@ do
     end
 
     ------------------------------------------------------------------
+    -- BOTAO MANUAL: devolve o contador ao valor observado ha 60s
+    ------------------------------------------------------------------
+    local function manualRollback()
+        if rolling then return end
+        rolling = true
+        local ok, err = pcall(function()
+            local now = readCount()
+            if now == nil then
+                st.text = "rollback manual: contador do jogo não achado"
+                return
+            end
+            if #hist == 0 then
+                st.text = "rollback manual: sem histórico — deixa o contador visível um pouco"
+                return
+            end
+            local alvo = hist[1].n            -- amostra mais velha da janela
+            local delta = alvo - now
+            if delta <= 0 then
+                st.text = "rollback manual: já está no estado de 60s (" .. now .. ")"
+                return
+            end
+            discover(true)
+            if not rollRF then
+                if cfg.rejoin then
+                    st.text = "rollback manual: sem remote → rejoin"
+                    pcall(function() TeleportService:Teleport(game.PlaceId, LP) end)
+                    st.on = false
+                else
+                    st.text = "rollback manual: sem remote de rollback"
+                end
+                return
+            end
+            st.text = "rollback manual: devolvendo " .. delta .. " spins"
+            local lastC, stalls = nil, 0
+            for _ = 1, delta + 3 do
+                local c = readCount()
+                if c ~= nil and c >= alvo then break end
+                if c == lastC then stalls = stalls + 1 else stalls = 0 end
+                lastC = c
+                if stalls >= 3 then break end       -- remote nao move o contador
+                if not invoke(rollRF) then
+                    st.text = "rollback manual: remote falhou"
+                    return
+                end
+                task.wait(0.8)
+            end
+            local c = readCount()
+            st.text = (c ~= nil and c >= alvo)
+                and ("rollback manual: ok · contador " .. c)
+                or "rollback manual: remote não devolveu o bastante"
+        end)
+        rolling = false
+        if not ok then st.text = "rollback manual: erro " .. tostring(err) end
+    end
+
+    ------------------------------------------------------------------
     -- um giro
     ------------------------------------------------------------------
     local function win()
@@ -448,6 +516,32 @@ do
         cfg.rejoin = on
     end, 56, "Sem remote de rollback → entra de novo no jogo", nil)
 
+    -- BOTAO MANUAL (ordem 6): volta o contador pro estado de 60s atras
+    local rollRow = rowBase(list, 6, 56, "Rollback manual", "restaura o contador ao valor de 60s atrás", nil, 170)
+    local rollBtn = new("TextButton", {
+        Size = UDim2.new(0, 96, 0, 30),
+        Position = UDim2.new(1, -112, 0.5, -15),
+        BackgroundColor3 = Color3.fromRGB(40, 31, 58),
+        BorderSizePixel = 0,
+        AutoButtonColor = false,
+        Font = FONT_M,
+        Text = "ROLLBACK",
+        TextSize = 12,
+        TextColor3 = C.purple2,
+    }, rollRow)
+    corner(rollBtn, UDim.new(0, 8))
+    border(rollBtn, C.stroke)
+    onClick(rollBtn, function()
+        rollBtn.BackgroundColor3 = Color3.fromRGB(48, 34, 72)
+        task.delay(0.12, function()
+            if rollBtn and rollBtn.Parent then
+                rollBtn.BackgroundColor3 = Color3.fromRGB(40, 31, 58)
+            end
+        end)
+        print("[FUSION SPINS] rollback manual")
+        task.spawn(manualRollback)
+    end)
+
     local lbl = new("TextLabel", {
         Size = UDim2.new(1, 0, 0, 34),
         LayoutOrder = 100,
@@ -462,6 +556,11 @@ do
     }, list)
     task.spawn(function()
         while UIX.alive do
+            local cNow = readCount()
+            if cNow ~= nil then
+                st.spins = cNow
+                pushHist(cNow)
+            end
             local extra = (type(st.spins) == "number") and (" · restantes " .. st.spins) or ""
             lbl.Text = "spins: " .. tostring(st.text) .. extra
             lbl.TextColor3 = st.ok and C.green or (st.on and C.purple2 or C.muted)
