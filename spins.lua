@@ -624,7 +624,7 @@ do
     task.spawn(function()
         local lastTxt, lastCol = nil, nil
         while UIX.alive do
-            local cNow = readCount()
+            local cNow = (st.on or (F.main and F.main.Visible)) and readCount() or nil
             if cNow ~= nil then
                 st.spins = cNow
                 pushHist(cNow)
