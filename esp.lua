@@ -17,7 +17,7 @@ do
         PHYS.bounce = tonumber(p.Bounciness) or PHYS.bounce
         PHYS.friction = tonumber(p.Friction) or PHYS.friction
     end)
-    local SIM = { step = 0.08, maxT = 3.6, hz = 12, maxBounces = 3, minSpeed = 3 }
+    local SIM = { step = 0.05, maxT = 3.6, hz = 16, maxBounces = 3, minSpeed = 3 }
 
     local esp = { head = false, headForce = false, pred = false, force = false, thick = 10, range = 15 }
     local headParts = {}   -- holders (Part) de cada jogador
@@ -159,8 +159,10 @@ do
 
         local pts, land, bounces, t = { pos }, nil, 0, 0
         while t < SIM.maxT and bounces <= SIM.maxBounces do
-            vel = vel - Vector3.new(0, PHYS.gravity * SIM.step, 0)
-            local stepv = vel * SIM.step
+            local gravity = Vector3.new(0, -PHYS.gravity, 0)
+            local stepv = vel * SIM.step + gravity * (0.5 * SIM.step * SIM.step)
+            vel = vel + gravity * SIM.step
+            if stepv.Magnitude < 1e-5 then break end
             local okc, hit = pcall(function()
                 return Workspace:Spherecast(pos, PHYS.radius, stepv, sp)
             end)
@@ -171,6 +173,7 @@ do
                 pts[#pts + 1] = center
                 if n.Y > 0.7 then
                     land = hit.Position
+                    t = t + SIM.step * math.clamp(hit.Distance / stepv.Magnitude, 0, 1)
                     break
                 end
                 bounces = bounces + 1
@@ -182,7 +185,7 @@ do
             end
             t = t + SIM.step
         end
-        return pts, land, t + SIM.step
+        return pts, land, t
     end
     UIX.espSim = simulate   -- usado nos testes
 
@@ -387,8 +390,17 @@ do
         local dt = pred.frameT and math.clamp(now - pred.frameT, 0, 0.1) or 0
         pred.frameT = now
 
+        -- Uma bola ja lancada usa sua trajetoria real, nao a mira estimada.
+        local observedSpeed = 0
+        if pred.observedBall == ball and pred.observedPos and pred.observedT then
+            local elapsed = now - pred.observedT
+            if elapsed > 0 and elapsed < 0.25 then
+                observedSpeed = (ball.Position - pred.observedPos).Magnitude / elapsed
+            end
+        end
+        pred.observedBall, pred.observedPos, pred.observedT = ball, ball.Position, now
         local okA, aim = pcall(aimPredict, ball)
-        if okA and aim then
+        if okA and aim and (aim.tag == "saque" or observedSpeed < 8) then
             pred.samples = {}
             pred.lastBall = nil
             pred.land, pred.eta, pred.tag = aim.land, aim.eta, aim.tag
