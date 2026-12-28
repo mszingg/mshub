@@ -608,8 +608,10 @@ do
                     end
                 end
             end
-            cam.CameraType = (snap and snap.type) or Enum.CameraType.Custom
-            if cam.CameraType == Enum.CameraType.Scriptable then cam.CameraType = Enum.CameraType.Custom end
+            if not st.followCam then
+                cam.CameraType = (snap and snap.type) or Enum.CameraType.Custom
+                if cam.CameraType == Enum.CameraType.Scriptable then cam.CameraType = Enum.CameraType.Custom end
+            end
             cam.CameraSubject = hum
             if snap and snap.fov then cam.FieldOfView = snap.fov end
             LP.CameraMode = Enum.CameraMode.Classic
@@ -698,13 +700,13 @@ do
         if not snap then return end
         pcall(function()
             if snap.camera == Workspace.CurrentCamera and snap.camera.CameraType == Enum.CameraType.Scriptable then
-                snap.camera.CameraType = snap.type
+                snap.camera.CameraType = snap.type == Enum.CameraType.Scriptable and Enum.CameraType.Custom or snap.type
                 snap.camera.FieldOfView = snap.fov
             end
         end)
     end
     local function followCamStep()
-        if not (farm.on and UIX.alive) or st.aim then
+        if not (farm.on and UIX.alive) then
             releaseFollowCam()
             return
         end
@@ -713,10 +715,13 @@ do
             local cam = Workspace.CurrentCamera
             if not (hum and hrp and cam) or inLobby(hrp) then releaseFollowCam() return end
             if st.followCamSnapshot and st.followCamSnapshot.camera ~= cam then releaseFollowCam() end
+            local distance = (cam.CFrame.Position - hrp.Position).Magnitude
             local stuck = cam.CFrame.LookVector.Y < -0.85
+                or (st.viewLogged and (cam.CameraType == Enum.CameraType.Scriptable or distance > 45))
             if not (stuck or st.followCam) then return end
             local center = courtCenter(hrp)
-            local dir = flat((center or (hrp.Position + hrp.CFrame.LookVector)) - hrp.Position)
+            local aim = st.aim and os.clock() <= st.aim.untilT and st.aim.look
+            local dir = aim and flat(aim) or flat((center or (hrp.Position + hrp.CFrame.LookVector)) - hrp.Position)
             if dir.Magnitude < 1 then dir = flat(hrp.CFrame.LookVector) end
             dir = dir.Unit
             if not st.followCam then
