@@ -95,7 +95,7 @@ local function rowBase(parent, order, h, label, desc, icon, rightPad, titleH)
         BackgroundTransparency = 1,
         Font = FONT_B,
         Text = label,
-        TextSize = 12,
+        TextSize = 13,
         TextColor3 = C.text,
         TextXAlignment = Enum.TextXAlignment.Left,
         TextYAlignment = Enum.TextYAlignment.Center,
@@ -108,7 +108,7 @@ local function rowBase(parent, order, h, label, desc, icon, rightPad, titleH)
             BackgroundTransparency = 1,
             Font = FONT,
             Text = desc,
-            TextSize = 10,
+            TextSize = 11,
             TextColor3 = C.muted,
             TextXAlignment = Enum.TextXAlignment.Left,
             TextTruncate = Enum.TextTruncate.AtEnd,
@@ -154,10 +154,14 @@ local function makeToggle(parent, y, label, default, onChange, rowH, desc, tag)
     corner(knob, UDim.new(1, 0))
 
     local state = default and true or false
+    local tweenService = game:GetService("TweenService")
     local function apply()
-        track.BackgroundColor3 = state and C.purple or Color3.fromRGB(40, 31, 58)
-        knob.BackgroundColor3 = state and Color3.fromRGB(255, 255, 255) or C.muted
-        knob.Position = state and UDim2.new(1, -19, 0.5, 0) or UDim2.new(0, 3, 0.5, 0)
+        local info = TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+        tweenService:Create(track, info, { BackgroundColor3 = state and C.purple or Color3.fromRGB(40, 31, 58) }):Play()
+        tweenService:Create(knob, info, {
+            BackgroundColor3 = state and Color3.fromRGB(255, 255, 255) or C.muted,
+            Position = state and UDim2.new(1, -19, 0.5, 0) or UDim2.new(0, 3, 0.5, 0),
+        }):Play()
         if onChange then onChange(state) end
     end
     apply()
@@ -398,3 +402,4 @@ for _, key in ipairs({ "esp", "spins", "misc", "config" }) do
 end
 F.addLucide, F.lucideSlots, F.makeList, F.makeSlider, F.makeToggle, F.pCombate, F.pages, F.rowBase, F.searchRows = addLucide, lucideSlots, makeList, makeSlider, makeToggle, pCombate, pages, rowBase, searchRows
 end
+

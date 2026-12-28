@@ -25,7 +25,7 @@ do
         playPath = { "Volleyball Lobby", "Interactables", "PLAY", "Glow" },
     }
 
-    local farm = { on = false, mode = "normal", team = 0, pos = 3 }   -- team 0 = automatico
+    local farm = { on = false, team = 0, generation = 0 }
     local st = { text = "desligado", ok = false, lastJoin = -1e9, lastHit = -1e9, lastPick = -1e9, lastServe = -1e9, lastSb = -1e9, lastNet = -1e9, lastBack = -1e9, lastTp = -1e9, touched = nil, aim = nil, home = nil, last = 0 }
 
     ------------------------------------------------------------------
@@ -627,12 +627,15 @@ do
     end
     local function tryJoin()
         st.lastJoin = os.clock()
+        local generation = farm.generation
         task.spawn(function()
             task.wait(0.5)
+            if not (UIX.alive and farm.on and farm.generation == generation) then return end
             -- sem a tela: tenta todos os (time, posicao) em sequencia ate entrar
             st.joinIdx = (st.joinIdx or -1) + 1
             local team, pos = st.joinIdx % 2 + 1, math.floor(st.joinIdx / 2) % 6 + 1
             local ok, res = call("GameService", "RequestJoin", team, pos)
+            if not (UIX.alive and farm.on and farm.generation == generation) then return end
             st.text = string.format("entrando (time %d, pos %d): %s", team, pos,
                 ok and tostring(res) or ("erro " .. tostring(res)))
         end)
@@ -642,226 +645,9 @@ do
     -- loop
     ------------------------------------------------------------------
     ------------------------------------------------------------------
-    -- NORMAL: busca da bola (intercepta a trajetoria), posicao de espera e toques
+    -- AUTO FARM: acompanha a bola e usa o modo antes chamado OP
     ------------------------------------------------------------------
-    local GRAV = 17
-    -- velocidade da bola por amostragem (o CLIENT_BALL nem sempre tem velocidade fisica)
-    local function ballVel(ball)
-        local now = os.clock()
-        local b = st.bs
-        if not b or b.ball ~= ball then
-            b = { ball = ball, p = ball.Position, t = now, v = Vector3.new(0, 0, 0) }
-            st.bs = b
-            return b.v
-        end
-        local dt = now - b.t
-        if dt >= 0.05 then
-            local nv = (ball.Position - b.p) / dt
-            if nv.Magnitude > 120 then b.v = Vector3.new(0, 0, 0)       -- teleporte/rebatida: recomeca
-            else b.v = b.v * 0.4 + nv * 0.6 end
-            b.p, b.t = ball.Position, now
-        end
-        local ok, av = pcall(function() return ball.AssemblyLinearVelocity end)
-        if ok and av and av.Magnitude > 1 and b.v.Magnitude < 1 then return av end
-        return b.v
-    end
-
-    -- primeiro ponto da trajetoria que da pra alcancar (altura de toque + andando); senao a queda
-    local function intercept(hrp, hum, ball, v, floorY)
-        local p0 = ball.Position
-        local sp = hum.WalkSpeed or 16
-        local me = flat(hrp.Position)
-        local last = p0
-        for i = 0, 40 do
-            local t = i * 0.1
-            local p = p0 + v * t + Vector3.new(0, -0.5 * GRAV * t * t, 0)
-            if p.Y < floorY + 1.2 then
-                return Vector3.new(last.X, floorY, last.Z), t
-            end
-            last = p
-            if p.Y <= floorY + 6 and (flat(p) - me).Magnitude <= sp * t + 5 then
-                return Vector3.new(p.X, floorY, p.Z), t
-            end
-        end
-        return Vector3.new(last.X, floorY, last.Z), 4
-    end
-
-    -- posicao de espera quando a bola esta do outro lado: pouco atras da rede, seguindo a bola
-    local function readyPos(hrp, center, ax, ball)
-        local home = st.home or hrp.Position
-        local net = st.net
-        if not (net and net.Parent) then return home end
-        local along = netAxis(net)
-        local depthHome = flat(home - center):Dot(ax)
-        local depth = math.clamp(depthHome * 0.6, 6, 16)
-        local lat = math.clamp(flat(ball.Position - center):Dot(along), -14, 14)
-        local q = center + ax * depth + along * lat
-        return Vector3.new(q.X, hrp.Position.Y, q.Z)
-    end
-
-    F.farmDebug = { intercept = intercept, ballVel = ballVel }
-    local function stepNormal(hum, hrp, ball)
-        if held(ball) then
-            hum:MoveTo(hrp.Position)
-            st.text = "bola na mao, esperando soltar"
-            return
-        end
-        local center = courtCenter(hrp)
-        st.home = st.home or hrp.Position
-        local bp = ball.Position
-        local v = ballVel(ball)
-        local ax = sideAxis(hrp, center, st.home)
-        local floorY = hrp.Position.Y - ((hum.HipHeight or 2) + ((hrp.Size and hrp.Size.Y or 2) / 2))
-        local d = (bp - hrp.Position).Magnitude
-        local bdepth = flat(bp - center):Dot(ax)
-
-        -- posse: bola passou pro outro lado = zera a contagem dos meus toques
-        if bdepth < -1.5 then
-            st.chain = 0
-            st.touched = nil
-        end
-
-        -- alvo: ponto de queda do spike detectado, ou ponto de interceptacao da trajetoria
-        local land = F.predGet and F.predGet()
-        local spike = F.predTag and F.predTag() == "spike" and land
-        local target
-        if spike then
-            target = land
-            st.text = "spike detectado, indo pro ponto de queda"
-        else
-            target = intercept(hrp, hum, ball, v, floorY)
-        end
-
-        -- nao atravessa a rede: o que estiver do outro lado vira o ponto mais perto da rede, no meu lado
-        local tdepth = flat(target - center):Dot(ax)
-        local dest
-        if tdepth < 2 then
-            local atNet = target + ax * (2 - tdepth)
-            local comingToMe = v:Dot(ax) > 2
-            if comingToMe or spike or flat(bp - atNet).Magnitude <= CFG.hitRange - 2 then
-                dest = atNet
-                if not spike then st.text = "bola do outro lado, colando na rede" end
-            else
-                dest = readyPos(hrp, center, ax, ball)
-                local nowd = os.clock()
-                if nowd > (st.driftT or 0) then
-                    st.driftT = nowd + 2 + math.random() * 2.5
-                    st.drift = Vector3.new((math.random() - 0.5) * 4, 0, (math.random() - 0.5) * 4)
-                end
-                dest = dest + (st.drift or Vector3.new(0, 0, 0))
-                st.text = "bola longe, esperando na posicao"
-            end
-        else
-            dest = target
-            if not spike then st.text = string.format("indo na bola (%.0f)", d) end
-        end
-
-        -- jogador de verdade: erra um pouco o ponto, demora pra reagir e nao muda de ideia a cada frame
-        local now = os.clock()
-        local sid = serverId(ball)
-        if st.noiseId ~= sid then
-            st.noiseId = sid
-            st.noise = Vector3.new((math.random() - 0.5) * 3, 0, (math.random() - 0.5) * 3)
-            st.react = now + 0.12 + math.random() * 0.2          -- bola nova: tempo de reacao
-        end
-        if v.Magnitude > 4 then
-            local vd = unit(v)
-            if st.vdir and vd:Dot(st.vdir) < 0.5 then              -- alguem bateu: muda de direcao
-                st.react = now + (spike and 0.05 or 0.1 + math.random() * 0.2)
-            end
-            st.vdir = vd
-        end
-        if flat(dest - hrp.Position).Magnitude > 6 then dest = dest + (st.noise or Vector3.new(0, 0, 0)) end
-        if now < (st.react or 0) then
-            dest = st.dest or hrp.Position
-        elseif not st.dest or flat(dest - st.dest).Magnitude > 2.5 or now - (st.destT or 0) > 0.4 then
-            st.dest, st.destT = dest, now
-        else
-            dest = st.dest
-        end
-
-        local dd = flat(dest - hrp.Position).Magnitude
-        if dd <= 1.5 then
-            hum:MoveTo(hrp.Position)
-        elseif flat(dest - st.home).Magnitude <= CFG.zone then
-            hum:MoveTo(Vector3.new(dest.X, hrp.Position.Y, dest.Z))
-        else
-            hum:MoveTo(Vector3.new(st.home.X, hrp.Position.Y, st.home.Z))
-        end
-
-        -- colegas no meu lado (sem contar eu)
-        local chain = st.chain or 0
-        local mates = 0
-        for _, p in ipairs(Players:GetPlayers()) do
-            local r = p ~= LP and p.Character and p.Character:FindFirstChild("HumanoidRootPart")
-            if r and r.Position.Z > CFG.lobbyZ and flat(r.Position - center):Dot(ax) > 0 then
-                mates = mates + 1
-            end
-        end
-        local alone = (mates == 0)
-
-        -- com colegas: depois do meu toque espera alguem tocar (bola sair do alcance) ou CFG.mateWait s
-        local t = st.touched
-        if t then
-            if alone or serverId(ball) ~= t.id or os.clock() - t.t > CFG.mateWait then
-                st.touched = nil
-            else
-                if d > CFG.hitRange + 6 then t.far = true end
-                if t.far then st.touched = nil end
-            end
-        end
-
-        -- so bate quando alcanca e a bola nao esta subindo rapido (espera descer)
-        local h = bp.Y - hrp.Position.Y
-        local rising = v.Y > 3 and h > 1
-        local gap = alone and 0.6 or CFG.cooldown
-        if d > CFG.hitRange or os.clock() - st.lastHit < gap then st.hitAt = nil return end
-        if rising then st.text = "bola subindo, esperando descer" return end
-        if alone and chain >= 3 then
-            st.text = "3 toques feitos, esperando a bola voltar"
-            return
-        end
-        if st.touched then
-            st.text = "ja toquei, esperando um colega tocar"
-            return
-        end
-
-        -- nao bate no frame exato em que alcanca: pequeno atraso de gente
-        if not st.hitAt then st.hitAt = os.clock() + 0.04 + math.random() * 0.18 end
-        if os.clock() < st.hitAt then return end
-        st.hitAt = nil
-
-        local m = mate(hrp, center)
-        local aim = scoreTarget(hrp, center)
-        local toTarget = unit(aim - hrp.Position)
-        local move, look, jumping = "Bump", m and unit(m.Position - hrp.Position) or toTarget, false
-        if alone then
-            -- sozinho: 3 toques = recebe, levanta, ataca no espaco livre (spike sem pular)
-            if chain >= 2 or h > 6.5 then
-                move, look = "Spike", toTarget
-            elseif chain == 1 or h > 3 then
-                move, look = "Set", toTarget
-            else
-                look = toTarget
-            end
-        elseif spike then
-            move, look = "Spike", toTarget                    -- alguem pulou na bola: bate junto
-        elseif chain >= 1 and h > 3 then
-            move, look = "Spike", toTarget                    -- ja toquei e um colega levantou: ataque
-        elseif h > 6.5 then
-            move, look = "Spike", toTarget
-        elseif h > 3 then
-            move = "Set"
-        end
-        pcall(function() hrp.CFrame = CFrame.new(hrp.Position, hrp.Position + look) end)
-        if hit(move, ball, look, Vector3.new(0, 0, 0), jumping) then
-            st.chain = chain + 1
-            st.touched = { t = os.clock(), id = serverId(ball), far = false }
-            st.text = string.format("%s (toque %d%s)", move, st.chain, alone and "/3, sozinho" or "")
-        end
-    end
-
-    local function stepOP(hum, hrp, ball)
+    local function stepFarm(hum, hrp, ball)
         if held(ball) then
             hum:MoveTo(hrp.Position)
             st.opBall = nil
@@ -874,11 +660,12 @@ do
         st.opBall, st.opLook = ball, look
         if os.clock() - st.lastTp < CFG.opInterval then return end
         st.lastTp = os.clock()
-        st.text = "OP: seguindo e batendo na bola"
+        st.text = "seguindo e batendo na bola"
         -- bate 2x por ciclo: botao BUMP do jogo + remote
+        local generation = farm.generation
         for _, d in ipairs({ 0.02, 0.12 }) do
             task.delay(d, function()
-                if not (farm.on and ball.Parent) then return end
+                if not (UIX.alive and farm.on and farm.generation == generation and st.opBall == ball and ball.Parent) then return end
                 local okb, b, itf = pcall(gameBtn, "Bump")
                 if okb and b then pcall(clickBtn, b, itf) end
                 hit("Bump", ball, look, Vector3.new(0, 0, 0), false)
@@ -905,24 +692,36 @@ do
     -- esta na quadra e a camera olha quase reto pra baixo, assume uma camera
     -- por tras do personagem virada pro centro da quadra. Nao mexe durante o golpe
     -- (st.aim). NAO VERIFICADO em jogo.
+    local function releaseFollowCam()
+        local snap = st.followCamSnapshot
+        st.followCam, st.followCamSnapshot = false, nil
+        if not snap then return end
+        pcall(function()
+            if snap.camera == Workspace.CurrentCamera and snap.camera.CameraType == Enum.CameraType.Scriptable then
+                snap.camera.CameraType = snap.type
+                snap.camera.FieldOfView = snap.fov
+            end
+        end)
+    end
     local function followCamStep()
         if not (farm.on and UIX.alive) or st.aim then
-            if st.followCam then
-                st.followCam = false
-                pcall(function() Workspace.CurrentCamera.CameraType = Enum.CameraType.Custom end)
-            end
+            releaseFollowCam()
             return
         end
         pcall(function()
             local hum, hrp = myParts()
             local cam = Workspace.CurrentCamera
-            if not (hum and hrp and cam) or inLobby(hrp) then st.followCam = false return end
+            if not (hum and hrp and cam) or inLobby(hrp) then releaseFollowCam() return end
+            if st.followCamSnapshot and st.followCamSnapshot.camera ~= cam then releaseFollowCam() end
             local stuck = cam.CFrame.LookVector.Y < -0.85
             if not (stuck or st.followCam) then return end
             local center = courtCenter(hrp)
             local dir = flat((center or (hrp.Position + hrp.CFrame.LookVector)) - hrp.Position)
             if dir.Magnitude < 1 then dir = flat(hrp.CFrame.LookVector) end
             dir = dir.Unit
+            if not st.followCam then
+                st.followCamSnapshot = { camera = cam, type = cam.CameraType, fov = cam.FieldOfView }
+            end
             st.followCam = true
             cam.CameraType = Enum.CameraType.Scriptable
             local eye = hrp.Position - dir * 14 + Vector3.new(0, 9, 0)
@@ -936,7 +735,7 @@ do
     -- OP: segue a bola a CADA frame (nao so a cada 0,08 s)
     bind(RunService.Heartbeat, function()
         local b = st.opBall
-        if not (b and farm.on and farm.mode == "op" and b.Parent and UIX.alive) then return end
+        if not (b and farm.on and b.Parent and UIX.alive) then return end
         local _, hrp = myParts()
         if not hrp then return end
         local pos = b.Position + Vector3.new(0, 0.5, 0)
@@ -953,7 +752,7 @@ do
         acc = 0
         local ok, err = pcall(function()
             local hum, hrp = myParts()
-            if not hum then st.text = "sem personagem" st.ok = false return end
+            if not hum then st.opBall = nil st.text = "sem personagem" st.ok = false return end
             -- tela de escolha de time aberta (lobby OU entre partidas): resolve antes de tudo
             local oks, slots, free, itf, mine = pcall(teamSlots)
             if oks and slots then
@@ -975,6 +774,7 @@ do
                 end
             end
             if oks and slots then
+                st.opBall = nil
                 if os.clock() - st.lastPick >= 1.2 then
                     st.lastPick = os.clock()
                     if #slots == 0 then
@@ -990,6 +790,7 @@ do
                 return
             end
             if inLobby(hrp) then
+                st.opBall = nil
                 st.home = nil
                 st.ok = false
                 st.joinIdx = st.joinIdx
@@ -1057,7 +858,7 @@ do
             end
             st.ok = true
             st.home = st.home or hrp.Position
-            if farm.mode == "op" then stepOP(hum, hrp, ball) else stepNormal(hum, hrp, ball) end
+            stepFarm(hum, hrp, ball)
         end)
         if not ok then st.text = "erro: " .. tostring(err) st.ok = false end
     end)
@@ -1065,12 +866,12 @@ do
     ------------------------------------------------------------------
     -- UI: aba Main
     ------------------------------------------------------------------
-    local PANEL_BTN = Color3.fromRGB(40, 28, 64)
     local list = makeList(pages.main, 0)
-    local panel
 
     local row = makeToggle(list, 0, "Auto farm", false, function(on)
+        farm.generation = farm.generation + 1
         farm.on = on
+        if not on then releaseFollowCam() end
         if F.predForce then F.predForce(on) end
         if F.headForce then F.headForce(on) end
         st.home, st.lastJoin, st.lastHit, st.lastPick, st.pickIdx, st.arrived, st.lastTp, st.dumped = nil, -1e9, -1e9, -1e9, nil, nil, -1e9, nil
@@ -1090,40 +891,6 @@ do
         end
     end, 56, "Entra na partida e joga sozinho", nil)
 
-    panel = list
-
-    -- seletor com botoes (modo / time)
-    local function segRow(order, label, opts, get, set)
-        local r = rowBase(panel, order, 56, label, "", nil, 240)
-        local btns = {}
-        local function paint()
-            for _, b in ipairs(btns) do
-                local on = (get() == b.value)
-                b.btn.BackgroundColor3 = on and C.purple or PANEL_BTN
-                b.btn.TextColor3 = on and Color3.fromRGB(255, 255, 255) or C.muted
-            end
-        end
-        for i, o in ipairs(opts) do
-            local b = new("TextButton", {
-                Size = UDim2.new(0, 64, 0, 28),
-                Position = UDim2.new(1, -((#opts - i + 1) * 72) - 6, 0.5, -14),
-                BackgroundColor3 = PANEL_BTN,
-                BorderSizePixel = 0,
-                AutoButtonColor = false,
-                Font = FONT_M,
-                Text = o.text,
-                TextSize = 12,
-                TextColor3 = C.muted,
-            }, r)
-            corner(b, UDim.new(0, 8))
-            btns[#btns + 1] = { btn = b, value = o.value }
-            onClick(b, function() set(o.value); paint() end)
-        end
-        paint()
-    end
-    segRow(1, "Modo", { { text = "Normal", value = "normal" }, { text = "OP", value = "op" } },
-        function() return farm.mode end, function(v) farm.mode = v end)
-
     local lbl = new("TextLabel", {
         Size = UDim2.new(1, 0, 0, 34),
         LayoutOrder = 100,
@@ -1141,7 +908,7 @@ do
         while UIX.alive do
             lbl.Visible = farm.on
             if farm.on then
-                lbl.Text = "auto farm (" .. farm.mode .. "): " .. tostring(st.text)
+                lbl.Text = "auto farm: " .. tostring(st.text)
                 lbl.TextColor3 = st.ok and C.green or C.purple2
             end
             task.wait(0.3)
@@ -1309,12 +1076,14 @@ do
     end
 
     UIX.farmCleanup = function()
+        farm.generation = farm.generation + 1
         farm.on = false
         pcall(function() RunService:UnbindFromRenderStep("FusionFollowCam") end)
-        pcall(function() Workspace.CurrentCamera.CameraType = Enum.CameraType.Custom end)
+        releaseFollowCam()
         silentShow(false)
         if F.predForce then pcall(F.predForce, false) end
         if F.headForce then pcall(F.headForce, false) end
     end
 end
 end
+

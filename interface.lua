@@ -53,6 +53,10 @@ local main = new("Frame", {
 }, screen)
 corner(main, UDim.new(0, 20))
 border(main, C.stroke)
+new("UIGradient", {
+    Rotation = 120,
+    Color = ColorSequence.new(Color3.fromRGB(26, 17, 43), C.bg),
+}, main)
 
 local uiScale = new("UIScale", { Scale = 1 }, main)
 local userScale = 1
@@ -63,8 +67,8 @@ local function fitScale()
     local w = main.Size.X.Offset
     local h = main.Size.Y.Offset
     local vp = cam.ViewportSize
-    local s = math.min(vp.X / (w + 280), vp.Y / (h + 60), 1)
-    uiScale.Scale = math.clamp(s, 0.4, 1) * userScale
+    local s = math.min((vp.X - 24) / w, (vp.Y - 24) / h, 1)
+    uiScale.Scale = math.max(0.1, s) * userScale
 end
 UIX.camConn = nil
 local function hookCamera()
@@ -237,7 +241,7 @@ do
         TextXAlignment = Enum.TextXAlignment.Left,
     }, header)
 
-    -- pills (relogio + discord)
+    -- relogio
     local function pillBox(x, w, text)
         local p = new("Frame", {
             Size = UDim2.new(0, w, 0, 24),
@@ -259,7 +263,6 @@ do
     end
     local okTime, hhmm = pcall(function() return os.date("%H:%M") end)
     UIX.clock = pillBox(80, 64, okTime and hhmm or "--:--")
-    pillBox(152, 176, "discord.gg/R4A3E3qes")
 
     -- busca
     local sbox = new("Frame", {
@@ -270,6 +273,7 @@ do
     }, header)
     corner(sbox, UDim.new(0, 10))
     border(sbox, C.stroke)
+    local searchBorder = sbox:FindFirstChildOfClass("UIStroke")
     local ring = new("Frame", {
         Size = UDim2.new(0, 11, 0, 11),
         Position = UDim2.new(0, 12, 0, 10),
@@ -300,6 +304,12 @@ do
         ClearTextOnFocus = false,
     }, sbox)
     guardButton(UIX.search)
+    UIX.search.Focused:Connect(function()
+        if searchBorder then searchBorder.Color = C.purple2 end
+    end)
+    UIX.search.FocusLost:Connect(function()
+        if searchBorder then searchBorder.Color = C.stroke end
+    end)
 end
 
 ------------------------------------------------------------------------
@@ -597,3 +607,4 @@ end)
 ------------------------------------------------------------------------
 F.ICON_SIZE, F.LOGO_B64, F.MAX_SIZE, F.NORMAL_SIZE, F.b64decode, F.clearAvatar, F.content, F.fitScale, F.float, F.guardButton, F.hdrIcons, F.header, F.logoSlots, F.main, F.rail, F.screen, F.sqBtn, F.xBtn = ICON_SIZE, LOGO_B64, MAX_SIZE, NORMAL_SIZE, b64decode, clearAvatar, content, fitScale, float, guardButton, hdrIcons, header, logoSlots, main, rail, screen, sqBtn, xBtn
 end
+
