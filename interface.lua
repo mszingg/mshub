@@ -585,16 +585,27 @@ local function tryBuild(tries)
     end)
 end
 
-tryBuild(40)
+local avatarRequested = false
+local function requestAvatar()
+    if not avatarRequested and main.Visible then
+        avatarRequested = true
+        tryBuild(20)
+    end
+end
+bind(main:GetPropertyChangedSignal("Visible"), requestAvatar)
+requestAvatar()
 
 bind(LP.CharacterAdded, function()
     clearAvatar()
-    task.wait(0.5)
-    tryBuild(20)
+    avatarRequested = false
+    if main.Visible then
+        task.wait(0.5)
+        requestAvatar()
+    end
 end)
 
 bind(RunService.RenderStepped, function(dt)
-    if not spinning or #avatarParts == 0 then return end
+    if not main.Visible or not spinning or #avatarParts == 0 then return end
     spin = spin + dt * spinSpeed
     local rot = CFrame.Angles(0, spin, 0)
     for _, entry in ipairs(avatarParts) do
