@@ -51,11 +51,11 @@ local main = new("Frame", {
     ClipsDescendants = true,
     Visible = false,   -- abre so quando clicar no botao F
 }, screen)
-corner(main, UDim.new(0, 20))
+corner(main, UDim.new(0, 16))
 border(main, C.stroke)
 new("UIGradient", {
     Rotation = 120,
-    Color = ColorSequence.new(Color3.fromRGB(26, 17, 43), C.bg),
+    Color = ColorSequence.new(Color3.fromRGB(35, 22, 57), C.bg),
 }, main)
 
 local uiScale = new("UIScale", { Scale = 1 }, main)
@@ -409,7 +409,7 @@ local avatarPanel = new("Frame", {
     Size = UDim2.new(0, 200, 1, -116),
     Position = UDim2.new(1, -216, 0, 100),
     BackgroundColor3 = C.rail,
-    BackgroundTransparency = 0.45,
+    BackgroundTransparency = 0.2,
     BorderSizePixel = 0,
     ClipsDescendants = true,
 }, main)
