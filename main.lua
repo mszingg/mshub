@@ -69,6 +69,7 @@ print("[FUSION] carregando modulos (ref " .. tostring(REF) .. ")")
 pcall(Splash.show)
 for i, name in ipairs(ORDER) do
     Splash.step(i, #ORDER, name)
+    task.wait()
     local okGet, src = pcall(function() return game:HttpGet(BASE .. name .. ".lua") end)
     if not okGet or type(src) ~= "string" or #src < 30 then
         return fail(name, "nao baixou (" .. tostring(src) .. ")")
