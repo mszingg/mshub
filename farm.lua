@@ -18,7 +18,7 @@ do
         zone = 90,          -- normal: so corre atras da bola dentro dessa distancia da posicao inicial
         mateWait = 2,       -- normal com colegas: segundos esperando um colega tocar antes de tocar de novo
         jumpDelay = 0.07,   -- spike: segundos entre o pulo e o golpe (antes 0.2, batia tarde/fraco)
-        opInterval = 0.3,   -- OP: segundos entre cada teleporte na bola
+        opInterval = 0.5,   -- OP: segundos entre cada teleporte na bola
         padRadius = 5,      -- distancia (studs) para considerar que chegou no circulo
         joinRetry = 1.2,      -- segundos ate tentar entrar de novo
         knit = "sleitnick_knit",
@@ -663,16 +663,10 @@ do
         if os.clock() - st.lastTp < CFG.opInterval then return end
         st.lastTp = os.clock()
         st.text = "seguindo e batendo na bola"
-        -- bate 2x por ciclo: botao BUMP do jogo + remote
-        local generation = farm.generation
-        for _, d in ipairs({ 0.02, 0.12 }) do
-            task.delay(d, function()
-                if not (UIX.alive and farm.on and farm.generation == generation and st.opBall == ball and ball.Parent) then return end
-                local okb, b, itf = pcall(gameBtn, "Bump")
-                if okb and b then pcall(clickBtn, b, itf) end
-                hit("Bump", ball, look, Vector3.new(0, 0, 0), false)
-            end)
-        end
+        -- Um bump por ciclo evita acumular chamadas e callbacks no celular.
+        local okb, btn, itf = pcall(gameBtn, "Bump")
+        if okb and btn then pcall(clickBtn, btn, itf) end
+        hit("Bump", ball, look, Vector3.new(0, 0, 0), false)
     end
 
     -- vira a camera para o alvo durante o golpe (o jogo usa a camera para mirar)
@@ -715,14 +709,11 @@ do
             local cam = Workspace.CurrentCamera
             if not (hum and hrp and cam) or inLobby(hrp) then releaseFollowCam() return end
             if st.followCamSnapshot and st.followCamSnapshot.camera ~= cam then releaseFollowCam() end
-            local distance = (cam.CFrame.Position - hrp.Position).Magnitude
-            local stuck = cam.CFrame.LookVector.Y < -0.85
-                or (st.viewLogged and (cam.CameraType == Enum.CameraType.Scriptable or distance > 45))
-            if not (stuck or st.followCam) then return end
-            local center = courtCenter(hrp)
+            -- So assume a camera quando a bola da partida estiver ativa.
+            if not (st.opBall and st.opBall.Parent) and not st.followCam then return end
             local aim = st.aim and os.clock() <= st.aim.untilT and st.aim.look
-            local dir = aim and flat(aim) or flat((center or (hrp.Position + hrp.CFrame.LookVector)) - hrp.Position)
-            if dir.Magnitude < 1 then dir = flat(hrp.CFrame.LookVector) end
+            local dir = flat(aim or st.opLook or hrp.CFrame.LookVector)
+            if dir.Magnitude < 0.01 then dir = Vector3.new(0, 0, -1) end
             dir = dir.Unit
             if not st.followCam then
                 st.followCamSnapshot = { camera = cam, type = cam.CameraType, fov = cam.FieldOfView }
@@ -735,10 +726,13 @@ do
         end)
     end
     pcall(function() RunService:UnbindFromRenderStep("FusionFollowCam") end)
-    RunService:BindToRenderStep("FusionFollowCam", 2000, followCamStep)   -- depois do script de camera do jogo
+    RunService:BindToRenderStep("FusionFollowCam", Enum.RenderPriority.Last.Value + 1000, followCamStep)   -- depois do script de camera do jogo
 
     -- OP: segue a bola a CADA frame (nao so a cada 0,08 s)
+    local lastFollow = 0
     bind(RunService.Heartbeat, function()
+        if os.clock() - lastFollow < 0.1 then return end
+        lastFollow = os.clock()
         local b = st.opBall
         if not (b and farm.on and b.Parent and UIX.alive) then return end
         local _, hrp = myParts()
